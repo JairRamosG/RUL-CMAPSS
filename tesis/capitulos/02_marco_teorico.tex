@@ -746,18 +746,19 @@ Para poder asegurar que en trabajos a futuro se pueda hacer una réplica de los 
 \section{Estado del arte}
 
 % TODO (autor): redactar usando redaccion/estado_arte_fichas.csv como base.
-% Extensión objetivo: 3--4 páginas. Reemplazar cada comentario por prosa.
+% Extensión objetivo: 3--4 páginas. La sección cubre dos literaturas:
+% (A) trabajos de RUL sobre C-MAPSS y (B) modelos asociativos/clasificador Gamma.
 
 \subsection{Criterios de la revisión}
 
-% TODO: describir el corpus (trabajos con C-MAPSS y tarea de RUL), el rango
-% de años, los criterios de inclusión/exclusión y cuántos trabajos se revisaron.
+La revisión se organizó en dos líneas que son complementarias para la investigación. La primera línea reúne trabajos que están enfocados en la tarea de estimación del RUL sobre el conjunto C-MAPSS con métodos de machine learning clásico, aprendizaje profundo y enfoques híbridos. La segunda línea reúne los trabajos del enfoque asociativo, específicamente del clasificador Gamma, aplicados a la predicción de series de tiempo en diferentes áreas de aplicación. Ambas líneas se incluyeron porque en su intersección, un modelo asociativo evaluado en la tarea de RUL sobre turbofán aún no ha sido explorada en la literatura como se planteó en este trabajo. Fueron consultadas diversas bases de datos académicas, además de la tesis doctoral \cite{lopezyanez2010tesis} y los artículos del grupo de investigación Alfa-Beta \cite{lopezyanez2011,lopezyanez2013,lopezyanez2013dex,lopezyanez2014}, que sirven como una base para poder lograr la implementacipon del Predictor Gamma.\\[.15cm]
+
+Los criterios de inclusión fueron específicamente trabajos dentro del área de mantenimiento predictivo que realicen la tarea de estimación del RUL sobre C-MAPSS dataset o modelos asociativos aplicados a tareas de regresión del enfoque supervisado para series de tiempo. También se tomaron en cuenta reportes de al menos una medida de desempeño cuantitativa, sea una publicación en en inglés o español entre 2010 y 2026, con excepción del trabajo seminal de Saxena et al. \cite{saxena2008}. También se excluyeron los trabajos dedicados únicamente al diagnóstico o a la clasificación de fallas opeartivas, trabajos que no reportan resultados numéricos, duplicados y los que no fue posible consultar en texto completo. Con estos criterios se revisaron diversos trabajos de la línea C-MAPSS y cinco de la línea asociativa. El reparto de algunos de ellos se refleja en las tablas~\ref{tab:estado-arte} y~\ref{tab:estado-arte-asociativo}.\\[.15cm]
 
 \subsection{Enfoques de machine learning clásico}
 
-% TODO: sintetizar Random Forest, XGBoost, SVR y métodos lineales.
-% Candidatos en el .bib: ma2020, applsci2025linear, patel2025,
-% icmcsi2025, kang2021.
+% TODO: sintetizar Random Forest, XGBoost, LightGBM, SVR y métodos lineales.
+% Candidatos: ma2020, applsci2025linear, patel2025, icmcsi2025, kang2021.
 
 \subsection{Enfoques de aprendizaje profundo}
 
@@ -771,15 +772,34 @@ Para poder asegurar que en trabajos a futuro se pueda hacer una réplica de los 
 % stacking, multiescala y SHAP. Candidatos: zhou2023, sardar2026,
 % arxiv2026stacking, ruvaifa2026, arxiv2026comparative, madjour2023.
 
+\subsection{Modelos asociativos y clasificador Gamma}
+
+% TODO: sintetizar la línea del grupo Alfa-Beta. Fundamentos teóricos y
+% aplicaciones en lopezyanez2010tesis; predicción del siguiente valor en
+% series de contaminantes en lopezyanez2011; predicción de fragmentos
+% completos y valores pasados en petróleo y Mackey-Glass en lopezyanez2013
+% y lopezyanez2014; predicción multivariada en pozos petroleros en
+% lopezyanez2013dex.
+% Punto clave: ninguno evalúa RUL de turbofán ni usa C-MAPSS, y sus métricas
+% son MSE, SMAPE o MMER, no RMSE ni NASA Score.
+
 \subsection{Comparación de trabajos previos}
 
 \incluirtabla{estado_arte}
 
-% TODO: explicar por qué los valores de RMSE no son directamente comparables
-% (distinto split, preprocesamiento o target piecewise).
+\incluirtabla{estado_arte_asociativo}
+
+% TODO: explicar por qué los valores no son directamente comparables: la
+% primera tabla usa C-MAPSS y RMSE/Score; la segunda usa otros dominios y
+% MSE/SMAPE/MMER.
 
 \subsection{Síntesis y brecha de investigación}
 
-% TODO: redactar 3--4 hallazgos transversales (precisión saturada, costo
-% computacional poco reportado, comparación estadística escasa, ausencia de
-% memorias asociativas) y cerrar posicionando la contribución.
+% TODO: redactar los hallazgos transversales:
+% (1) en C-MAPSS la precisión está saturada y los protocolos son heterogéneos;
+% (2) el costo computacional, la RAM y las pruebas estadísticas casi no se reportan;
+% (3) el clasificador Gamma es un modelo asociativo de bajo costo, con
+%     aplicaciones exitosas en series de tiempo de otros dominios;
+% (4) no existe un trabajo que evalúe un modelo asociativo en RUL sobre C-MAPSS.
+% Cerrar posicionando la contribución: evaluación multi-dimensional del
+% Predictor Gamma frente a los baselines, con precisión, tiempo y memoria.
