@@ -444,9 +444,126 @@ Su inclusión como algoritmo de referencia aporta un punto de comparación míni
 
 \section{Predictor Gamma}
 
-% TODO (autor): sección pendiente. El Predictor Gamma aún no está implementado.
-% Contenido previsto: memorias asociativas Alfa-Beta, operadores $\alpha$ y $\beta$,
-% codificación Johnson-Möbius, operador de similitud $\gamma$, notación y algoritmo.
+El Predictor Gamma es un modelo asociativo del paradigma supervisado que se construye a partir de las memorias asociativas Alfa-Beta y del clasificador Gamma propuesto por López-Yáñez \cite{lopezyanez2010tesis}. A diferencia de los algoritmos revisados en la sección 2.8, no ajusta un conjunto de pesos mediante descenso de gradiente, en cambio se memoriza un conjunto fundamental de patrones y decide por similitud. Esa propiedad lo hace atractivo para un entorno de CPU, pero también impone retos propios cuando se aplica a una tarea de regresión continua como la estimación del RUL. En esa situación, la adaptación del clasificador a esa tarea se denomina como el Predictor Gamma.\\[.15cm]
+
+\subsection{Memorias asociativas Alfa-Beta}
+
+Las memorias asociativas Alfa-Beta son modelos de clasificación inteligente de patrones que operan sobre vectores binarios y se construyen a partir de dos operaciones que son  elementales. El primero es el operador $\alpha$ y el segundo el operador $\beta$ \cite{lopezyanez2010tesis}. Sean $A$ el conjunto $\{0,1\}$ y $B$ el conjunto $\{0,1,2\}$. Sea el operador $\alpha: A \times A \to B$ se utiliza en la fase de aprendizaje y el operador $\beta: B \times A \to A$ en la fase de recuperación. Sus definiciones tabulares se muestran en la tabla~\ref{tab:alpha-beta}.\\[.15cm]
+
+\begin{table}[H]
+\centering
+\small
+\caption{Definición de los operadores $\alpha$ (izquierda) y $\beta$ (derecha).}
+\label{tab:alpha-beta}
+\begin{tabular}{cc|c}
+\toprule
+$x$ & $y$ & $\alpha(x,y)$ \\
+\midrule
+0 & 0 & 1 \\
+0 & 1 & 0 \\
+1 & 0 & 2 \\
+1 & 1 & 1 \\
+\bottomrule
+\end{tabular}
+\qquad\qquad
+\begin{tabular}{cc|c}
+\toprule
+$x$ & $y$ & $\beta(x,y)$ \\
+\midrule
+0 & 0 & 0 \\
+0 & 1 & 0 \\
+1 & 0 & 0 \\
+1 & 1 & 1 \\
+2 & 0 & 1 \\
+2 & 1 & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Las versiones vectoriales aplican el operador por componente a componente. Para $x,y \in A^{n}$ se define $\alpha(x,y)$ como el vector cuyas componentes son $\alpha(x_i,y_i)$, y de forma análoga se define $\beta(z,y)$ para $z \in B^{n}$ y $y \in A^{n}$. A partir de $\beta$ se define el operador unario $u_\beta$ como
+\[
+u_\beta(x) = \sum_{i=1}^{n} \beta(x_i, x_i),
+\]
+que, para los patrones binarios, coincide con el número de unos del vector $x$. Estas operaciones son la base tanto de las memorias Alfa-Beta como del clasificador Gamma.\\[.15cm]
+
+\subsection{Codificación Johnson-Möbius modificada}
+
+El clasificador Gamma trabaja con patrones del tipo binario, por lo que las componentes reales de los datos deben transformarse a un estado codificado. La codificación Johnson-Möbius modificada es la que se utiliza y esta transforma un conjunto de números reales $\{r_1,\dots,r_n\}$ en vectores binarios de longitud fija mediante los siguientes pasos \cite{lopezyanez2010tesis}:\\[.15cm]
+
+\begin{enumerate}
+    \item Si existe algún valor negativo, se resta el menor de ellos a todos los elementos del conjunto, de modo que el conjunto transformado $\{t_1,\dots,t_n\}$ sea no negativo.
+    \item Se fija un número $d$ de decimales y se trunca cada valor a esa precisión.
+    \item Se escala el conjunto por $10^{d}$ para obtener enteros no negativos $\{e_1,\dots,e_n\}$.
+    \item Sea $e_m = \max_j e_j$. El código de $e_j$ se forma con $(e_m - e_j)$ ceros seguidos de $e_j$ unos.
+\end{enumerate}
+
+La tabla~\ref{tab:johnson} muestra un ejemplo con los valores $3, 7, 11, 17$ y $19$ y una longitud de código de 20 bits.\\[.15cm]
+
+\begin{table}[H]
+\centering
+\small
+\caption{Ejemplo de codificación Johnson-Möbius modificada con 20 bits.}
+\label{tab:johnson}
+\begin{tabular}{c c}
+\toprule
+\textbf{Valor} & \textbf{Código} \\
+\midrule
+3  & \texttt{00000000000000000111} \\
+7  & \texttt{00000000000001111111} \\
+11 & \texttt{00000000011111111111} \\
+17 & \texttt{00011111111111111111} \\
+19 & \texttt{01111111111111111111} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+En esta codificación a mayor valor, mayor número de unos por lo que se considra monótona, y esa es una propiedad que permite que la similitud entre códigos refleje la cercanía entre los valores originales.\\[.15cm]
+
+\subsection{Operador Gamma de similitud}
+
+El operador Gamma de similitud generalizado es el que indica si dos patrones binarios son suficientemente parecidos, dado un grado de tolerancia $\theta$ \cite{lopezyanez2011}. Sean $x \in A^{n}$, $y \in A^{m}$ con $n \le m$, y $\theta$ un entero no negativo. Si $m > n$, se truncan los $m-n$ bits izquierdos de $y$. Entonces,
+\[
+\gamma_g(x,y,\theta) =
+\begin{cases}
+1, & \text{si } m - u_\beta\left[\alpha(x,y) \bmod 2\right] \le \theta, \\
+0, & \text{en otro caso.}
+\end{cases}
+\]
+La cantidad $m - u_\beta[\alpha(x,y) \bmod 2]$ es el número de posiciones por las que $x$ y $y$ difieren, es decir su distancia de Hamming. Por lo tanto el operador Gamma es en esencia un umbral de tolerancia sobre esa distancia que devuelve 1 cuando los patrones difieren en a lo más $\theta$ posiciones.\\[.15cm]
+
+En esta forma de comparar la similitud entre los vectores se calcula de componente a componente y luego se integra. Entonces si la mayoría de las componentes coinciden, unas pocas diferencias no impiden considerar que dos patrones si son similares. Esa propiedad resulta útil frente a picos y cambios abruptos en los valores de señales.\\[.15cm]
+
+\subsection{Clasificador Gamma}
+
+El clasificador Gamma es un modelo del paradigma supervisado que dado un conjunto fundamental de patrones ya etiquetados $\{(x^{\mu}, C^{\mu})\}_{\mu=1}^{p}$ con $m$ clases, le asigna una clase a un patrón desconocido $y$ \cite{lopezyanez2011}. Su funcionamiento es el siguiente:\\[.15cm]
+
+\begin{enumerate}
+    \item Se codifican todas las componentes de los patrones del conjunto fundamental con el código Johnson-Möbius modificado.
+    \item Se calcula el parámetro de paro gamma $\gamma$ como el producto de las longitudes de código de las $n$ componentes.
+    \item Se codifica el patrón $y$ con las mismas condiciones, y si alguna componente excede el máximo del conjunto fundamental se trunca a ese máximo.
+    \item Para cada clase $i$, se calcula la suma promedio de las similitudes entre sus patrones y el patrón a clasificar:
+    \[
+    c_i = \frac{1}{k_i} \sum_{\mu \in C_i} \sum_{j=1}^{n} \gamma_g\left(x_j^{\mu}, y_j, \theta\right),
+    \]
+    donde $k_i$ es el número de patrones de la clase $i$.
+    \item Si existe una única clase con el valor máximo de $c_i$, se asigna esa clase a $y$. En caso contrario se incrementa $\theta$ en uno y se repiten los pasos 4 y 5 hasta poder obtener un máximo único o alcanzar el parámetro de paro $\gamma$.
+\end{enumerate}
+
+El clasificador tiene complejidad $O(pn)$ para un conjunto fundamental de $p$ patrones de dimensión $n$ \cite{lopezyanez2013}, y bajo ciertas condiciones puede llegar a garantizar la recuperación correcta de los patrones del conjunto fundamental \cite{lopezyanez2010tesis}.\\[.15cm]
+
+\subsection{Adaptación a regresión: el Predictor Gamma}
+
+El clasificador Gamma fué pensado para resolver tareas de clasificación, pero la estimación del RUL es una tarea de regresión ya que esta es una variable continua. Para poder adaptarlo, el Predictor Gamma discretiza el objetivo en $m$ intervalos o clases, después entrena el clasificador con las características de entrada y la clase correspondiente al intervalo del RUL, y al momento de hacer la predicción decodifica la clase obtenida a un valor que si es del tipo numérico continuo. Por lo tanto la adaptación consiste en codificar las entradas, después clasificar el intervalo y al final decodificar el valor para poder obtener el resultado en una tarea que si es de regresión.\\[.15cm]
+
+Las decisiones de diseño son tres. Primero, el número de intervalos: intervalos más finos reducen el error de cuantización porque se hace más granular pero aumentan el número de clases y también la longitud del código. Segundo, los límites de los intervalos que deben calcularse únicamente con el objetivo de entrenamiento para evitar fuga de información. Tercero, la regla de decodificación: el centroide del intervalo o un promedio ponderado por las similitudes de los patrones recuperados.\\[.15cm]
+
+La idea de resolver una predicción continua mediante clasificación ya ha sido explorada anteriormente por los trabajos del grupo Alfa-Beta. En \cite{lopezyanez2011} se predice el siguiente valor de una serie de tiempo codificando el valor como clase. En \cite{lopezyanez2013,lopezyanez2014} el modelo se generaliza para poder hacer una predicción pero de fragmentos completos y valores hacia el pasado a manera de reconstrucción de una serie de tiempo, y en \cite{lopezyanez2013dex} se extiende a entradas y salidas multivariadas. Esos trabajos reportan un desempeño competitivo en series de tiempo de contaminantes atmosféricos, producción petrolera y en el benchmark Mackey-Glass. La aportación de esta tesis no es el algoritmo ni una variente, sino su adaptación y evaluación rigurosa en el área de mantenimiento predictivo para la tarea de estimación del RUL sobre el C-MAPSS dataset, considerando precisión en las medidas de desempeño, tiempo de cómputo y consumo de memoria.\\[.15cm]
+
+\subsection{Propiedades y limitaciones}
+
+Entre las ventajas del Predictor Gamma destacan su bajo costo computacional, la ausencia de un entrenamiento por gradiente, que se trata de un algoritmo con carácter determinista y que cuenta con la interpretabilidad de un modelo que decide por recuperación de patrones que se consideran similares.\\[.15cm]
+
+Sus limitaciones son igualmente claras. La discretización del RUL impone un posible techo de precisión porque un intervalo de ancho $w$ aporta un error de cuantización de hasta $w/2$. La longitud del código crece con el número de valores distintos y con el número de características, lo que afecta directamente en el tiempo y memoria. El tamaño del conjunto fundamental también crece con el número de patrones de entrenamiento, y el umbral $\theta$ debe ajustarse con cuidado. Además, la evidencia empírica del clasificador en tareas de aproximación de funciones es mixta. Se ha encontrado que en el problema de resistencia del concreto reportado en \cite{lopezyanez2010tesis}, obtuvo un RMSE de 44.56 frente a 42.01 del 1-NN, aunque superó a este último en exactitud de clasificación (49.32\% frente a 44.66\%). Esa mezcla de resultados es precisamente la que motiva a realizar una nueva evaluación sistemática que se presenta en los capítulos siguientes.\\[.15cm]
 
 % -----------------------------------------------------------------------------
 % 2.10
@@ -628,5 +745,41 @@ Para poder asegurar que en trabajos a futuro se pueda hacer una réplica de los 
 % -----------------------------------------------------------------------------
 \section{Estado del arte}
 
-% TODO (autor): sección pendiente. Materia prima disponible en
-% referencias/bibliografia.bib (entradas 2023--2026 aún sin citar).
+% TODO (autor): redactar usando redaccion/estado_arte_fichas.csv como base.
+% Extensión objetivo: 3--4 páginas. Reemplazar cada comentario por prosa.
+
+\subsection{Criterios de la revisión}
+
+% TODO: describir el corpus (trabajos con C-MAPSS y tarea de RUL), el rango
+% de años, los criterios de inclusión/exclusión y cuántos trabajos se revisaron.
+
+\subsection{Enfoques de machine learning clásico}
+
+% TODO: sintetizar Random Forest, XGBoost, SVR y métodos lineales.
+% Candidatos en el .bib: ma2020, applsci2025linear, patel2025,
+% icmcsi2025, kang2021.
+
+\subsection{Enfoques de aprendizaje profundo}
+
+% TODO: sintetizar MLP, CNN, LSTM/CNN-LSTM y mecanismos de atención.
+% Candidatos: asif2022, borst2023, rmixmlp2025, xiao2025, wang2025dual,
+% caelstm2025, scirep2026cnnlstm, sensors2023multiscale.
+
+\subsection{Enfoques híbridos e interpretabilidad}
+
+% TODO: sintetizar informed ML (piecewise + Weibull), LSTM-XGBoost,
+% stacking, multiescala y SHAP. Candidatos: zhou2023, sardar2026,
+% arxiv2026stacking, ruvaifa2026, arxiv2026comparative, madjour2023.
+
+\subsection{Comparación de trabajos previos}
+
+\incluirtabla{estado_arte}
+
+% TODO: explicar por qué los valores de RMSE no son directamente comparables
+% (distinto split, preprocesamiento o target piecewise).
+
+\subsection{Síntesis y brecha de investigación}
+
+% TODO: redactar 3--4 hallazgos transversales (precisión saturada, costo
+% computacional poco reportado, comparación estadística escasa, ausencia de
+% memorias asociativas) y cerrar posicionando la contribución.
