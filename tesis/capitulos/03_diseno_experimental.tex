@@ -6,9 +6,9 @@
 
 \section{Descripción General del Enfoque}
 
-El este capítulo se definió el diseño experimental que permite evaluar de forma justa y reproducible el desempeño del Predictor Gamma frente a todos los algoritmos de referencia usandos en la academia descritos en el capítulo anterior. La comparación se realiza sobre el C-MAPSS, en sus cuatro subconjuntos del FD001 a FD004, y busca responder una pregunta concreta: si un modelo que funciona bajo el enfoque asociativo de bajo costo computacional, que funciona mediante la memorización patrones y decide por similitud en lugar de ajustar pesos mediante descenso de gradiente, puede lograr alcanzar un desempeño competitivo frente a el resto de algoritmos basados en los ensambles de árboles, los métodos de kernel y las  arquitecturas de redes neuronales.
+El este capítulo se definió el diseño experimental que permite evaluar de forma justa y reproducible el desempeño del Predictor Gamma frente a todos los algoritmos de referencia usandos en la academia descritos en el capítulo anterior. La comparación se realiza sobre el C-MAPSS, en sus cuatro subconjuntos del FD001 a FD004, y busca responder una pregunta concreta: si un modelo que funciona bajo el enfoque asociativo de bajo costo computacional, que funciona mediante la memorización patrones y decide por similitud en lugar de ajustar pesos mediante descenso de gradiente, puede lograr alcanzar un desempeño competitivo frente a el resto de algoritmos basados en los ensambles de árboles, los métodos de kernel y las  arquitecturas de redes neuronales.\\[.15cm]
 
-Para responder esa pregunta no basta con solo comparar una medida promedio obtenida despúes del proceso de experimentación. La evaluación en este tranajo combina dos niveles diferetes: por un lado, se trabajac con las medidas de desempeño cuantitativas estándar, como el MAE, el RMSE, el SMAPE y la puntuación asimétrica NASA Score, que es una propuesta específica del benchmark C-MAPSS, y por otro lado, un análisis estadístico compuesto de dos etapas que ayuda a determinar si las diferencias observadas son significativas o pueden atribuirse simplemente al azar. La prueba de Friedman establece si existe al menos una diferencia global entre los algoritmos, y después el test post-hoc de Nemenyi identifica qué pares en particular los que involucran al Predictor Gamma, difieren de manera estadísticamente significativa con el resto de algoritmos.
+Para responder esa pregunta no basta con solo comparar una medida promedio obtenida despúes del proceso de experimentación. La evaluación en este tranajo combina dos niveles diferetes: por un lado, se trabajac con las medidas de desempeño cuantitativas estándar, como el MAE, el RMSE, el SMAPE y la puntuación asimétrica NASA Score, que es una propuesta específica del benchmark C-MAPSS, y por otro lado, un análisis estadístico compuesto de dos etapas que ayuda a determinar si las diferencias observadas son significativas o pueden atribuirse simplemente al azar. La prueba de Friedman establece si existe al menos una diferencia global entre los algoritmos, y después el test post-hoc de Nemenyi identifica qué pares en particular los que involucran al Predictor Gamma, difieren de manera estadísticamente significativa con el resto de algoritmos.\\[.15cm]
 
 Para que las diferencias sean atribuibles al algoritmo y no al proceso que lo rodea, en el proceso experimental todos los modelos pasan por el mismo tratamiento de datos, fábrica de características, el mismo esquema de validación temporal y el mismo objetivo a medir. La metodología se organiza en las siguientes etapas:
 
@@ -30,11 +30,81 @@ Para que las diferencias sean atribuibles al algoritmo y no al proceso que lo ro
     \item \textbf{Herramientas y entorno:} descripción del software, hardware y versiones utilizadas (sección 3.9).
 \end{enumerate}
 
-Un aspecto que distingue este diseño de un benchmark convencional es la asimetría entre el Predictor Gamma y los demás baselines. Los algoritmos de referencia aprenden pesos o parámetros continuos, mientras que el Predictor Gamma ofunciona sobre patrones binarios: requiere codificar las entradas mediante la codificación Johnson-Möbius modificada y discretizar el objetivo continuo en intervalos antes de clasificar, para después decodificar la clase resultante a un valor numérico. Esa asimetría obliga a definir el preprocesamiento y la ingeniería de características de forma que sean válidos para ambas familias, de modo que la comparación no favorezca ni perjudique a ninguna por motivos ajenos al modelo. Por la misma razón, el control de la fuga de información y la validación respetuosa del orden temporal reciben un tratamiento explícito, debido a que una partición aleatoria sesgaría la evaluación en favor de cualquier modelo que memorice la trayectoria de un motor individual.
+Un aspecto que distingue este diseño de un benchmark convencional es la asimetría entre el Predictor Gamma y los demás baselines. Los algoritmos de referencia aprenden pesos o parámetros continuos, mientras que el Predictor Gamma ofunciona sobre patrones binarios: requiere codificar las entradas mediante la codificación Johnson-Möbius modificada y discretizar el objetivo continuo en intervalos antes de clasificar, para después decodificar la clase resultante a un valor numérico. Esa asimetría obliga a definir el preprocesamiento y la ingeniería de características de forma que sean válidos para ambas familias, de modo que la comparación no favorezca ni perjudique a ninguna por motivos ajenos al modelo. Por la misma razón, el control de la fuga de información y la validación respetuosa del orden temporal reciben un tratamiento explícito, debido a que una partición aleatoria sesgaría la evaluación en favor de cualquier modelo que memorice la trayectoria de un motor individual.\\[.15cm]
 
 El resultado de este capítulo es un protocolo reproducible que fija antes de la ejecución, todos los parámetros experimentales, y cuyos resultados alimentan el análisis comparativo presentado en el capítulo siguiente.
 
 \section{Preprocesamiento de Datos}
+
+El preprocesamiento transforma los archivos crudos del C-MAPSS en una representación tabular limpia, lista para la ingeniería de características. Los datos crudos son series de tiempo con veintiséis columnas, agrupadas en tres bloques diferentes: la identificación del motor y del ciclo de operación, las variables de ajuste que describen la condición de vuelo y las mediciones de los veintiún sensores. La tabla~\ref{tab:columnas_metadata} describe las columnas de identificación y operación, y la tabla~\ref{tab:sensores_cmapss} detalla los veintiún sensores.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Columnas de identificación y operación del C-MAPSS}
+\label{tab:columnas_metadata}
+\begin{tabular}{l p{11cm}}
+\toprule
+\textbf{Columna} & \textbf{Descripción} \\
+\midrule
+$unit\_number$ & Identificador único del motor \\
+$time$ & Número de ciclo de operación \\
+$setting\_1$ & Altitud de vuelo \\
+$setting\_2$ & Número de Mach \\
+$setting\_3$ & Ángulo del acelerador \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Descripción de los veintiún sensores del C-MAPSS}
+\label{tab:sensores_cmapss}
+\begin{tabular}{c l p{9.5cm}}
+\toprule
+\textbf{Sensor} & \textbf{Símbolo} & \textbf{Descripción} \\
+\midrule
+$sensor\_1$  & T2         & Temperatura total en la entrada del ventilador \\
+$sensor\_2$  & T24        & Temperatura total en la salida del compresor de baja presión (LPC) \\
+$sensor\_3$  & T30        & Temperatura total en la salida del compresor de alta presión (HPC) \\
+$sensor\_4$  & T50        & Temperatura total en la salida de la turbina de baja presión (LPT) \\
+$sensor\_5$  & P2         & Presión en la entrada del ventilador \\
+$sensor\_6$  & P15        & Presión total en el ducto de derivación (bypass) \\
+$sensor\_7$  & P30        & Presión total en la salida del HPC \\
+$sensor\_8$  & Nf         & Velocidad física del ventilador \\
+$sensor\_9$  & Nc         & Velocidad física del núcleo \\
+$sensor\_10$ & epr        & Relación de presión del motor (P50/P2) \\
+$sensor\_11$ & Ps30       & Presión estática en la salida del HPC \\
+$sensor\_12$ & phi        & Relación entre el flujo de combustible y Ps30 \\
+$sensor\_13$ & NRf        & Velocidad corregida del ventilador \\
+$sensor\_14$ & NRc        & Velocidad corregida del núcleo \\
+$sensor\_15$ & BPR        & Relación de derivación (bypass ratio) \\
+$sensor\_16$ & farB       & Relación combustible-aire en el quemador \\
+$sensor\_17$ & htBleed    & Entalpía de sangrado \\
+$sensor\_18$ & Nf\_dmd    & Velocidad demandada del ventilador \\
+$sensor\_19$ & PCNfR\_dmd & Velocidad corregida demandada del ventilador \\
+$sensor\_20$ & W31        & Sangrado de refrigeración de la turbina de alta presión (HPT) \\
+$sensor\_21$ & W32        & Sangrado de refrigeración de la turbina de baja presión (LPT) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Sobre esta base se aplican tres operaciones: la eliminación de sensores invariantes, la normalización por régimen operativo cuando corresponde en el subconjunto de datos, y el escalado de las características. El etiquetado del objetivo RUL y la generación de ventanas se describen en las secciones 3.5 y 3.4, respectivamente.\\[.15cm]
+
+\textbf{Eliminación de sensores invariantes.} El análisis exploratorio mostró que siete de los veintiún sensores concretamente los sensores 1, 5, 6, 10, 16, 18 y 19, mantienen un valor constante o de varianza despreciable a lo largo de toda la vida del motor y, por tanto, no aportan información sobre la degradación. Estas columnas se eliminan de los conjuntos de entrenamiento y prueba, lo que reduce el espacio de entrada de veintiún a catorce sensores.\\[.15cm]
+
+\textbf{Normalización por régimen operativo (ORN).} En los subconjuntos con múltiples condiciones de vuelo (FD002 y FD004), las lecturas de los sensores se ven afectadas por cambios en las variables operativas altitud, número de Mach y ángulo del acelerador que no corresponden a la degradación propia del motor. Para poder aislar el patrón de degradación de esa variabilidad exógena se aplica una normalización condicionada por régimen operativo, que consta de tres pasos:
+
+\begin{enumerate}
+    \item Se estandarizan las tres variables de ajuste con un escalador $StandardScaler$.
+    \item Se agrupan los ciclos en regímenes operativos mediante un agrupamiento K-Means con seis clústeres, coincidentes con las seis combinaciones de condiciones de vuelo presentes en FD002 y FD004.
+    \item Para cada régimen se calculan la media y la desviación estándar de cada sensor, y cada lectura se normaliza restando su media y dividiendo entre la desviación estándar del régimen al que pertenece.
+\end{enumerate}
+
+El resultado es una normalización por puntuación z condicionada al régimen, en la que únicamente permanece la desviación asociada al deterioro del motor. Las variables de ajuste se descartan después de este paso, ya que la información que contenían queda incorporada en la asignación de régimen. Todo el procedimiento se ajusta exclusivamente con el conjunto de entrenamiento y se aplica sin reajustar  al conjunto de prueba.\\[.15cm]
+
+\textbf{Escalado de características.} Antes de alimentar a los modelos, las características se escalan al intervalo unitario mediante un escalador $MinMaxScaler$ ajustado únicamente sobre la partición de entrenamiento y aplicado después a la validación y a la prueba. En la validación cruzada el escalador se ajusta de forma independiente en cada pliegue, y para el modelo final se ajusta una sola vez sobre la totalidad del entrenamiento. Esta práctica es la que evita que la prueba contamine el entrenamiento, y este procedimiento se desarrolla con detalle en la sección 3.3.
 
 \section{Prevención de Data Leakage}
 
