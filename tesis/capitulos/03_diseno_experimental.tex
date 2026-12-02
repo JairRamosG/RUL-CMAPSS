@@ -108,6 +108,22 @@ El resultado es una normalización por puntuación z condicionada al régimen, e
 
 \section{Prevención de Data Leakage}
 
+En la tarea de estimación del RUL, la fuga de información es un riesgo particularmente severo porque los datos de un mismo motor forman una trayectoria fuertemente autocorrelacionada: dos ciclos consecutivos de la misma unidad comparten casi toda su información por la misma naturaleza del fenómeno, y el objetivo de estimar el RUL de cada ciclo depende del instante en que lleque a presentar una falla ese motor. Una partición aleatoria que reparte ciclos del mismo motor entre entrenamiento y validación coloca muestras casi idénticas en ambos lados, lo que infla artificialmente las medidas de desempeño obtenidas y produce estimaciones que en realidad no se sostienen al evaluar un motor con datos nuevos no vistos durante el entrenamento, afectando así la capacidad de generalización final de cada modelo. Para evitarlo, el pipeline planteado en la experimentación adopta un protocolo anti fuga en cinco frentes:
+
+\begin{enumerate}
+    \item \textbf{Participación agrupada por motor.} Tanto la validación cruzada como el entrenamiento final se dividen por $unit\_number$, nunca por ciclos individuales, mediante un esquema $GroupKFold$. De esta forma se logra que todos los ciclos de un motor quedan íntegros en el conjunto de entrenamiento o en el de validación, y ningún modelo se evalúa sobre muestras que provienen de una trayectoria que ya vio durante el entrenamiento. El número de pliegues se fija por subconjunto en la configuración, eligiendo un total de diez.
+
+    \item \textbf{Ajuste de transformadores exclusivamente en entrenamiento.} El escalador $MinMaxScaler$ se ajusta solo sobre la partición de entrenamiento y se aplica en modo transformación a la validación y a la prueba, de modo que la prueba jamás participa en el cálculo de la media ni del rango. La misma regla se aplica a la normalización por régimen operativo, en donde el agrupamiento K-Means y las tablas de media y desviación por régimen se aprenden únicamente con los datos pertenecientes al conjunto de entrenamiento y se reutilizan sobre la prueba.
+
+    \item \textbf{Selección de características dentro de cada pliegue.} El selector híbrido, compuesto por un filtro de información mutua y un selector embebido basado en Random Forest, se ajusta de forma independiente sobre el conjunto de entrenamiento de cada pliegue, de manera que la selección nunca observa las etiquetas de validación. Para el modelo final, el selector se ajusta una sola vez sobre la totalidad del entrenamiento y sobre la prueba solo se ejecuta la operación de transformación.
+
+    \item \textbf{Etiquetado del objetivo solo en entrenamiento.} El objetivo RUL lineal por tramos se calcula únicamente sobre el conjunto de entrenamiento. Para la prueba se utiliza el valor RUL oficial que acompaña al dataset, acotado superiormente por el mismo $rul\_max$ del entrenamiento, sin derivar la etiqueta a partir de los datos de prueba.
+
+    \item \textbf{Ventanas causales y padding consistente.} Las estadísticas móviles y las tendencias se calculan solo por cada motor y de forma en que cada valor usa únicamente ciclos anteriores del mismo motor en cuestión, sin cruzar la frontera entre unidades. La generación de ventanas emplea la misma estrategia en entrenamiento y prueba: para la prueba se toma la última ventana de cada motor, y los motores con menos ciclos que el tamaño de ventana se rellenan al inicio repitiendo su primer ciclo.
+\end{enumerate}
+
+Además de prevenir la fuga de datos, el protocolo propuesto impone un diseño pareado en el que el escalador, el selector y las características finales se comparten entre todos los modelos, de modo que cualquier diferencia de desempeño sea atribuible únicamente a la naturaleza del algoritmo y no a variaciones en la preparación de los datos. Los artefactos ajustados como el escalador y el selector se conservan únicamente con fines de trazabilidad, y la evaluación sobre el conjunto de prueba se realiza siempre con el pipeline global ajustado sobre el cien por ciento del entrenamiento.
+
 \section{Ingeniería de Características}
 
 \section{Tratamiento del Desbalance}
