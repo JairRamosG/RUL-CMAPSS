@@ -6,6 +6,34 @@
 
 \section{Descripción General del Enfoque}
 
+El este capítulo se definió el diseño experimental que permite evaluar de forma justa y reproducible el desempeño del Predictor Gamma frente a todos los algoritmos de referencia usandos en la academia descritos en el capítulo anterior. La comparación se realiza sobre el C-MAPSS, en sus cuatro subconjuntos del FD001 a FD004, y busca responder una pregunta concreta: si un modelo que funciona bajo el enfoque asociativo de bajo costo computacional, que funciona mediante la memorización patrones y decide por similitud en lugar de ajustar pesos mediante descenso de gradiente, puede lograr alcanzar un desempeño competitivo frente a el resto de algoritmos basados en los ensambles de árboles, los métodos de kernel y las  arquitecturas de redes neuronales.
+
+Para responder esa pregunta no basta con solo comparar una medida promedio obtenida despúes del proceso de experimentación. La evaluación en este tranajo combina dos niveles diferetes: por un lado, se trabajac con las medidas de desempeño cuantitativas estándar, como el MAE, el RMSE, el SMAPE y la puntuación asimétrica NASA Score, que es una propuesta específica del benchmark C-MAPSS, y por otro lado, un análisis estadístico compuesto de dos etapas que ayuda a determinar si las diferencias observadas son significativas o pueden atribuirse simplemente al azar. La prueba de Friedman establece si existe al menos una diferencia global entre los algoritmos, y después el test post-hoc de Nemenyi identifica qué pares en particular los que involucran al Predictor Gamma, difieren de manera estadísticamente significativa con el resto de algoritmos.
+
+Para que las diferencias sean atribuibles al algoritmo y no al proceso que lo rodea, en el proceso experimental todos los modelos pasan por el mismo tratamiento de datos, fábrica de características, el mismo esquema de validación temporal y el mismo objetivo a medir. La metodología se organiza en las siguientes etapas:
+
+\begin{enumerate}
+    \item \textbf{Preprocesamiento de datos:} selección de sensores basado en el análisis exploratorio previo, manejo de ruido en cada sensor y normalización de las series, de manera uniforme para todos los modelos a estudiar. (sección 3.2).
+
+    \item \textbf{Prevención de data leakage:} la construcción de las particiones de entrenamiento y prueba se realiza respetando el orden cronológico inherte en los datos y aislando la información proveniente del futuro, por lo que se evita un proceso de mezcla aleatorea para no rompera la esructura temporal de las señales. (sección 3.3).
+
+    \item \textbf{Ingeniería de características:} construcción de una fábrica de características que genera ventanas deslizantes y estadísticos agregados a partir de las series de sensores, convirtiendo la dinámica temporal en vectores planos de entrada, de este modo se le otorga un sentido temporal a los datos y se facilita que los modelos identifiquen patrones de degradación y tendencias a través de funciones de agregación (Sección~3.4).
+
+    \item \textbf{Tratamiento del desbalance:} aplicación de un objetivo RUL lineal por tramos, acotado por un techo de 125 ciclos que reduce el desbalance de la variable objetivo y concentra la capacidad del modelo en la fase relevante de la degradación. (sección 3.5).
+
+    \item \textbf{Implementación de modelos:} cada uno de los modelos ingluido el Predictor Gamma se implementaron mediante un wrapper para la librería de scikit-learn, y la configuración de los siete algoritmos de referencia se establece en los archivos de configuración (sección 3.6).
+
+    \item \textbf{Perfilado de recursos computacionales:} la medición de los tiempos de entrenamiento e inferencia y de los recursos consumidos por cada modelo (sección 3.7).
+
+    \item \textbf{Protocolo de ejecución:} definición de semillas, número de repeticiones y criterios de reproducción de los experimentos (sección 3.8).
+
+    \item \textbf{Herramientas y entorno:} descripción del software, hardware y versiones utilizadas (sección 3.9).
+\end{enumerate}
+
+Un aspecto que distingue este diseño de un benchmark convencional es la asimetría entre el Predictor Gamma y los demás baselines. Los algoritmos de referencia aprenden pesos o parámetros continuos, mientras que el Predictor Gamma ofunciona sobre patrones binarios: requiere codificar las entradas mediante la codificación Johnson-Möbius modificada y discretizar el objetivo continuo en intervalos antes de clasificar, para después decodificar la clase resultante a un valor numérico. Esa asimetría obliga a definir el preprocesamiento y la ingeniería de características de forma que sean válidos para ambas familias, de modo que la comparación no favorezca ni perjudique a ninguna por motivos ajenos al modelo. Por la misma razón, el control de la fuga de información y la validación respetuosa del orden temporal reciben un tratamiento explícito, debido a que una partición aleatoria sesgaría la evaluación en favor de cualquier modelo que memorice la trayectoria de un motor individual.
+
+El resultado de este capítulo es un protocolo reproducible que fija antes de la ejecución, todos los parámetros experimentales, y cuyos resultados alimentan el análisis comparativo presentado en el capítulo siguiente.
+
 \section{Preprocesamiento de Datos}
 
 \section{Prevención de Data Leakage}
