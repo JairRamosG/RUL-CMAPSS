@@ -198,7 +198,77 @@ Al igual que los algoritmos utilizados de referencia, el Predictor Gamma se inte
 
 \section{Optimización de Hiperparámetros}
 
+Los valores de la tabla~\ref{tab:baselines} constituyen el punto de partida, pero el desempeño de los modelos depende en gran medida de la elección de sus hiperparámetros. Para que la comparación no quede sesgada por una configuración arbitraria, antes de la evaluación en este trabajo al final se realiza una búsqueda automatizada con Optuna~\cite{akiba2019}, un framework de optimización de hiperparámetros que en este trabajo emplea el muestreador TPE (Tree-structured Parzen Estimator)~\cite{bergstra2011,watanabe2023}.\\[.15cm]
+
+La búsqueda se aplica únicamente a los cuatro modelos de aprendizaje automático clásico: Random Forest, XGBoost, LightGBM y Support Vector Regression. Los tres modelos de aprendizaje profundo (MLP, CNN 1D y LSTM) conservan su configuración base, porque entrenar una red neuronal en cada uno de los cincuenta trials haría inviable la búsqueda dentro del presupuesto computacional disponible. La comparación se concentra, por tanto, en las familias clásicas, cuyo espacio de búsqueda está bien delimitado y resulta más barato de explorar.
+
+\subsection{Espacio de búsqueda y protocolo}
+
+Para cada modelo clásico se define un espacio de búsqueda acotado, resumido en la tabla~\ref{tab:search-space}. Los rangos cubren configuraciones conservadoras y agresivas sin llegar a valores que, en este tipo de datos, sobreajustan o impiden la convergencia.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Espacio de búsqueda de hiperparámetros por modelo}
+\label{tab:search-space}
+\begin{tabular}{l l}
+\toprule
+\textbf{Hiperparámetro} & \textbf{Rango o valores} \\
+\midrule
+\multicolumn{2}{l}{\textbf{Random Forest}} \\
+n\_estimators & 100--600 (paso 50) \\
+max\_depth & 5--25 \\
+min\_samples\_split & 2--20 \\
+min\_samples\_leaf & 1--15 \\
+\addlinespace
+\multicolumn{2}{l}{\textbf{XGBoost}} \\
+n\_estimators & 100--800 (paso 50) \\
+learning\_rate & 0.01--0.3 (escala logarítmica) \\
+max\_depth & 3--10 \\
+subsample & 0.6--1.0 \\
+\addlinespace
+\multicolumn{2}{l}{\textbf{LightGBM}} \\
+n\_estimators & 100--800 (paso 50) \\
+num\_leaves & 15--63 \\
+learning\_rate & 0.01--0.3 (escala logarítmica) \\
+subsample & 0.6--1.0 \\
+\addlinespace
+\multicolumn{2}{l}{\textbf{Support Vector Regression}} \\
+C & 0.1--100 (escala logarítmica) \\
+epsilon & 0.01--0.5 \\
+kernel & rbf, linear \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La función objetivo es el RMSE promedio sobre una validación cruzada interna de cinco pliegues agrupados por motor (GroupKFold), de modo que ningún motor aparece simultáneamente en entrenamiento y validación. En cada pliegue, el escalado y la selección de características se ajustan únicamente sobre el conjunto de entrenamiento, lo que evita fugas de información. Esta validación interna es independiente de la validación cruzada de diez pliegues que se emplea en la evaluación final (sección~\ref{sec:protocolo-evaluacion}), de manera que los hiperparámetros no se ajustan sobre los mismos pliegues con los que luego se mide el desempeño.\\[.15cm]
+
+Cada modelo ejecuta cincuenta trials con el muestreador TPE y una semilla fija, lo que hace reproducible el proceso. Al finalizar, los mejores hiperparámetros se exportan a un archivo de configuración que el pipeline de entrenamiento consume durante la evaluación. Además, cada estudio compara el mejor valor obtenido contra el del baseline con los parámetros base; si la búsqueda no logra superarlo, se emite una advertencia para revisar el espacio de búsqueda.
+
+\subsection{Resultados de la optimización}
+
+La tabla~\ref{tab:tuned-params} presenta los mejores hiperparámetros encontrados para cada modelo, junto con el RMSE de validación interna asociado.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Mejores hiperparámetros obtenidos por modelo tras la optimización con Optuna}
+\label{tab:tuned-params}
+\begin{tabular}{l p{7cm} c}
+\toprule
+\textbf{Modelo} & \textbf{Hiperparámetros óptimos} & \textbf{RMSE (5 pliegues)} \\
+\midrule
+Random Forest & --- & --- \\
+XGBoost & --- & --- \\
+LightGBM & --- & --- \\
+SVR & --- & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+% TODO: completar tab:tuned-params con los resultados de Optuna
+
 \section{Protocolo de Evaluación}
+\label{sec:protocolo-evaluacion}
 
 \section{Perfilado de Recursos Computacionales}
 
