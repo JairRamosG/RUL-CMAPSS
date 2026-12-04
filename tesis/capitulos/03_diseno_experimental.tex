@@ -15,19 +15,21 @@ Para que las diferencias sean atribuibles al algoritmo y no al proceso que lo ro
 \begin{enumerate}
     \item \textbf{Preprocesamiento de datos:} selección de sensores basado en el análisis exploratorio previo, manejo de ruido en cada sensor y normalización de las series, de manera uniforme para todos los modelos a estudiar. (sección 3.2).
 
-    \item \textbf{Prevención de data leakage:} la construcción de las particiones de entrenamiento y prueba se realiza respetando el orden cronológico inherte en los datos y aislando la información proveniente del futuro, por lo que se evita un proceso de mezcla aleatorea para no rompera la esructura temporal de las señales. (sección 3.3).
+    \item \textbf{Definición del objetivo RUL:} aplicación de un objetivo RUL lineal por tramos, acotado por un techo de 125 ciclos que reduce el desbalance de la variable objetivo y concentra la capacidad del modelo en la fase relevante de la degradación. (sección 3.3).
 
-    \item \textbf{Ingeniería de características:} construcción de una fábrica de características que genera ventanas deslizantes y estadísticos agregados a partir de las series de sensores, convirtiendo la dinámica temporal en vectores planos de entrada, de este modo se le otorga un sentido temporal a los datos y se facilita que los modelos identifiquen patrones de degradación y tendencias a través de funciones de agregación (Sección~3.4).
+    \item \textbf{Prevención de data leakage:} la construcción de las particiones de entrenamiento y prueba se realiza respetando el orden cronológico inherte en los datos y aislando la información proveniente del futuro, por lo que se evita un proceso de mezcla aleatorea para no rompera la esructura temporal de las señales. (sección 3.4).
 
-    \item \textbf{Tratamiento del desbalance:} aplicación de un objetivo RUL lineal por tramos, acotado por un techo de 125 ciclos que reduce el desbalance de la variable objetivo y concentra la capacidad del modelo en la fase relevante de la degradación. (sección 3.5).
+    \item \textbf{Ingeniería de características:} construcción de una fábrica de características que genera ventanas deslizantes y estadísticos agregados a partir de las series de sensores, convirtiendo la dinámica temporal en vectores planos de entrada, de este modo se le otorga un sentido temporal a los datos y se facilita que los modelos identifiquen patrones de degradación y tendencias a través de funciones de agregación (Sección~3.5).
 
-    \item \textbf{Implementación de modelos:} cada uno de los modelos ingluido el Predictor Gamma se implementaron mediante un wrapper para la librería de scikit-learn, y la configuración de los siete algoritmos de referencia se establece en los archivos de configuración (sección 3.6).
+    \item \textbf{Modelos y configuración:} la configuración de los siete algoritmos de referencia y del Predictor Gamma se establece en los archivos de configuración (sección 3.6).
 
-    \item \textbf{Perfilado de recursos computacionales:} la medición de los tiempos de entrenamiento e inferencia y de los recursos consumidos por cada modelo (sección 3.7).
+    \item \textbf{Optimización de hiperparámetros:} afinación de los hiperparámetros de los algoritmos de aprendizaje clásico mediante búsqueda bayesiana con Optuna, con validación cruzada interna y objetivo RMSE (sección 3.7).
 
-    \item \textbf{Protocolo de ejecución:} definición de semillas, número de repeticiones y criterios de reproducción de los experimentos (sección 3.8).
+    \item \textbf{Protocolo de evaluación:} validación cruzada agrupada por motor, aplicación de las medidas de desempeño y del análisis estadístico, y evaluación final sobre el conjunto de prueba (sección 3.8).
 
-    \item \textbf{Herramientas y entorno:} descripción del software, hardware y versiones utilizadas (sección 3.9).
+    \item \textbf{Perfilado de recursos computacionales:} la medición de los tiempos de entrenamiento e inferencia y de los recursos consumidos por cada modelo (sección 3.9).
+
+    \item \textbf{Reproducibilidad y entorno:} definición de semillas, criterios de reproducción de los experimentos y descripción del software, hardware y versiones utilizadas (sección 3.10).
 \end{enumerate}
 
 Un aspecto que distingue este diseño de un benchmark convencional es la asimetría entre el Predictor Gamma y los demás baselines. Los algoritmos de referencia aprenden pesos o parámetros continuos, mientras que el Predictor Gamma ofunciona sobre patrones binarios: requiere codificar las entradas mediante la codificación Johnson-Möbius modificada y discretizar el objetivo continuo en intervalos antes de clasificar, para después decodificar la clase resultante a un valor numérico. Esa asimetría obliga a definir el preprocesamiento y la ingeniería de características de forma que sean válidos para ambas familias, de modo que la comparación no favorezca ni perjudique a ninguna por motivos ajenos al modelo. Por la misma razón, el control de la fuga de información y la validación respetuosa del orden temporal reciben un tratamiento explícito, debido a que una partición aleatoria sesgaría la evaluación en favor de cualquier modelo que memorice la trayectoria de un motor individual.\\[.15cm]
@@ -90,7 +92,7 @@ $sensor\_21$ & W32        & Sangrado de refrigeración de la turbina de baja pre
 \end{tabular}
 \end{table}
 
-Sobre esta base se aplican tres operaciones: la eliminación de sensores invariantes, la normalización por régimen operativo cuando corresponde en el subconjunto de datos, y el escalado de las características. El etiquetado del objetivo RUL y la generación de ventanas se describen en las secciones 3.5 y 3.4, respectivamente.\\[.15cm]
+Sobre esta base se aplican tres operaciones: la eliminación de sensores invariantes, la normalización por régimen operativo cuando corresponde en el subconjunto de datos, y el escalado de las características. El etiquetado del objetivo RUL y la generación de ventanas se describen en las secciones 3.3 y 3.5, respectivamente.\\[.15cm]
 
 \textbf{Eliminación de sensores invariantes.} El análisis exploratorio mostró que siete de los veintiún sensores concretamente los sensores 1, 5, 6, 10, 16, 18 y 19, mantienen un valor constante o de varianza despreciable a lo largo de toda la vida del motor y, por tanto, no aportan información sobre la degradación. Estas columnas se eliminan de los conjuntos de entrenamiento y prueba, lo que reduce el espacio de entrada de veintiún a catorce sensores.\\[.15cm]
 
@@ -104,11 +106,31 @@ Sobre esta base se aplican tres operaciones: la eliminación de sensores invaria
 
 El resultado es una normalización por puntuación z condicionada al régimen, en la que únicamente permanece la desviación asociada al deterioro del motor. Las variables de ajuste se descartan después de este paso, ya que la información que contenían queda incorporada en la asignación de régimen. Todo el procedimiento se ajusta exclusivamente con el conjunto de entrenamiento y se aplica sin reajustar  al conjunto de prueba.\\[.15cm]
 
-\textbf{Escalado de características.} Antes de alimentar a los modelos, las características se escalan al intervalo unitario mediante un escalador $MinMaxScaler$ ajustado únicamente sobre la partición de entrenamiento y aplicado después a la validación y a la prueba. En la validación cruzada el escalador se ajusta de forma independiente en cada pliegue, y para el modelo final se ajusta una sola vez sobre la totalidad del entrenamiento. Esta práctica es la que evita que la prueba contamine el entrenamiento, y este procedimiento se desarrolla con detalle en la sección 3.3.
+\textbf{Escalado de características.} Antes de alimentar a los modelos, las características se escalan al intervalo unitario mediante un escalador $MinMaxScaler$ ajustado únicamente sobre la partición de entrenamiento y aplicado después a la validación y a la prueba. En la validación cruzada el escalador se ajusta de forma independiente en cada pliegue, y para el modelo final se ajusta una sola vez sobre la totalidad del entrenamiento. Esta práctica es la que evita que la prueba contamine el entrenamiento, y este procedimiento se desarrolla con detalle en la sección 3.4.
+
+\section{Definición del Objetivo RUL}
+
+El objetivo que los modelos deben estimar es el tiempo de vida útil remanente (RUL), es decir, cuántos ciclos de operación le restan a un motor antes de que se genere una falla en su funcionamiento. En su forma más directa, este valor se obtiene restando el ciclo actual al ciclo en que ocurre la falla, $RUL(t) = T_{\text{falla}} - t$. Sin embargo, etiquetar de esa forma toda la trayectoria introduce un problema, ya que durante la fase inicial y saludable de la vida del motor, el RUL es un número muy grande, prácticamente toda la longitud de esa posible medición compuesta por centenares de ciclos que además apenas varía, porque el motor todavía no entra en una etapa de degradación. Pretender que el modelo prediga con precisión si faltan 300 o 310 ciclos en esa etapa es a la vez imposible e irrelevante para el mantenimiento.\\[.15cm]
+
+Para resolverlo se adopta un objetivo RUL lineal por tramos, en el que el valor se acota superiormente por un techo de 125 ciclos \cite{heimes2008}:
+
+\[
+RUL(t) = \min\left(T_{\text{falla}} - t,\ 125\right)
+\]
+
+De este modo el objetivo permanece plano en 125 ciclos durante toda la etapa saludable y solo comienza a descender de forma lineal cuando el motor entra en la fase de degradación, que es la que realmente interesa. El techo de 125 ciclos es el valor estándar introducido en el reto PHM08, y se fundamenta en que la degradación solo se vuelve observable y significativa en esa ventana final de la vida del componente. En la implementación, este umbral se configura mediante el parámetro $rul\_max$ del archivo de configuración del experimento.\\[.15cm]
+
+
+Este etiquetado tiene tres consecuencias deseables. Primero, reduce el desbalance de la variable objetivo: al aplanar la región saludable, los valores grandes y poco informativos dejan de dominar la distribución. Segundo, concentra la capacidad del modelo en la fase relevante de la degradación, donde el RUL es informativo y las diferencias entre predicciones sí tienen consecuencias. Tercero, evita penalizar al modelo por errores cometidos en la etapa saludable, donde una sobreestimación o subestimación carece de impacto práctico.\\[.15cm]
+
+
+\figura{0.9\textwidth}{rul_target_distribution.png}{Comparación entre la etiqueta RUL lineal y la etiqueta RUL lineal por tramos (techo de 125 ciclos) en el subconjunto FD001.}{rul_target_distribution}
+
+Finalmente, este objetivo se calcula únicamente sobre el conjunto de entrenamiento. Para el conjunto de prueba se utiliza el valor RUL oficial que acompaña al dataset, acotado con el mismo techo de 125 ciclos, de modo que la etiqueta nunca se deriva de los datos de prueba, como se detalla en la sección 3.4.
 
 \section{Prevención de Data Leakage}
 
-La fuga de datos ocurre cuando un modelo es entrenado sobre información que no estaría disponible en el tiempo que se realiza una predicción. Típicamente esto lleva a obtener un alto desempeño en el conjunto de entrenamiento pero un muy bajo desempeño con datos que no se han visto antes \cite[cap.~6, pág.~123]{joseph2022}. En la tarea de estimación del RUL, la fuga de información es un riesgo particularmente severo porque los datos de un mismo motor forman una trayectoria fuertemente autocorrelacionada: dos ciclos consecutivos de la misma unidad comparten casi toda su información por la misma naturaleza del fenómeno, y el objetivo de estimar el RUL de cada ciclo depende del instante en que llegue a presentar una falla ese motor. Una partición aleatoria que reparte ciclos del mismo motor entre entrenamiento y validación coloca muestras casi idénticas en ambos lados, lo que infla artificialmente las medidas de desempeño obtenidas y produce estimaciones que en realidad no se sostienen al evaluar un motor con datos nuevos no vistos durante el entrenamiento, afectando así la capacidad de generalización final de cada modelo. Para evitarlo, el pipeline planteado en la experimentación adopta un protocolo anti fuga en cinco frentes:
+La fuga de datos ocurre cuando un modelo es entrenado sobre información que no estaría disponible en el tiempo que se realiza una predicción. Típicamente esto lleva a obtener un alto desempeño en el conjunto de entrenamiento pero un muy bajo desempeño con datos que no se han visto antes \cite{joseph2022leakage}. En la tarea de estimación del RUL, la fuga de información es un riesgo particularmente severo porque los datos de un mismo motor forman una trayectoria fuertemente autocorrelacionada: dos ciclos consecutivos de la misma unidad comparten casi toda su información por la misma naturaleza del fenómeno, y el objetivo de estimar el RUL de cada ciclo depende del instante en que llegue a presentar una falla ese motor. Una partición aleatoria que reparte ciclos del mismo motor entre entrenamiento y validación coloca muestras casi idénticas en ambos lados, lo que infla artificialmente las medidas de desempeño obtenidas y produce estimaciones que en realidad no se sostienen al evaluar un motor con datos nuevos no vistos durante el entrenamiento, afectando así la capacidad de generalización final de cada modelo. Para evitarlo, el pipeline planteado en la experimentación adopta un protocolo anti fuga en cinco frentes:
 
 \begin{enumerate}
     \item \textbf{Participación agrupada por motor.} Tanto la validación cruzada como el entrenamiento final se dividen por $unit\_number$, nunca por ciclos individuales, mediante un esquema $GroupKFold$. De esta forma se logra que todos los ciclos de un motor quedan íntegros en el conjunto de entrenamiento o en el de validación, y ningún modelo se evalúa sobre muestras que provienen de una trayectoria que ya vio durante el entrenamiento. El número de pliegues se fija por subconjunto en la configuración, eligiendo un total de diez.
@@ -128,23 +150,56 @@ Además de prevenir la fuga de datos, el protocolo propuesto impone un diseño p
 
 La ingeniería de características es el proceso de utilizar filas de datos para crear nuevas variables y características para obtener un dataset final con el que se va a entrenar un modelo \cite{lazzeri2020}. Esto es necesario por dos motivos: el primero es que modelos de características planas como basados en árboles, SVR y MLP no procesan las secuencias temporales por sí mismos, de modo similar a una regresión lineal que trabaja sobre datos tabulares puntuales, y las arquitecturas profundas como CNN 1D y LSTM requieren tensores con estructura tridimensional. Incorporar estas características mediante la fábrica de características desarrollada ayuda a construir esa estructura temporal porque mediante tendencias y medias móviles calculadas, aparece un sentido evolutivo que facilita a los algoritmos comprender la dinámica temporal en los patrones que está observando. El procedimiento se ejecuta por motor, de modo que cada valor nuevo depende únicamente de ciclos anteriores de esa misma unidad, y consta de tres partes: sus estadísticas móviles, tendencias y ventanas deslizantes, seguidas de una selección híbrida que ayuda a reducir su dimensionalidad.\\[.15cm]
 
-\textbf{Estadísticas móviles.} Sobre cada variable de entrada se calculan cuatro estadísticas en una ventana retrospectiva de treinta ciclos: la media, la desviación estándar, el mínimo y el máximo. Cada una captura un aspecto distinto de la degradación, donde la media resume el nivel local, la desviación refleja la dispersión y los extremos detectan picos y caídas. Este esquema es conocido como time delay embedding, dota a los modelos de características planas de un contexto temporal que de otro modo no tendrían \cite[cap.~6, pág.~121]{joseph2022}.\\[.15cm]
+\textbf{Estadísticas móviles.} Sobre cada variable de entrada se calculan cuatro estadísticas en una ventana retrospectiva de treinta ciclos: la media, la desviación estándar, el mínimo y el máximo. Cada una captura un aspecto distinto de la degradación, donde la media resume el nivel local, la desviación refleja la dispersión y los extremos detectan picos y caídas. Este esquema es conocido como time delay embedding, dota a los modelos de características planas de un contexto temporal que de otro modo no tendrían \cite{joseph2022features}.\\[.15cm]
 
 \textbf{Tendencias.} Para capturar la velocidad de cambio se calculan las diferencias finitas de primer orden sobre las señales base, es decir, $\Delta S_t = S_t - S_{t-1}$, que se almacenan con el sufijo $\_delta$. A diferencia de las estadísticas móviles, las tendencias se calculan únicamente sobre las señales originales y no sobre las columnas derivadas, lo que evita una explosión de dimensionalidad.\\[.15cm]
 
-\textbf{Ventanas deslizantes.} Para las arquitecturas profundas, las series se reorganizan en tensores tridimensionales de forma $(N, W, F)$, donde $N$ es el número de muestras, $W$ el tamaño de ventana (treinta ciclos) y $F$ el número de características. Cada ventana queda asociada al valor de RUL de su último ciclo. Los motores cuyo historial es menor que la ventana se rellenan al inicio repitiendo su primer ciclo, para no introducir artefactos de degradación artificial \cite[cap.~6, pág.~127]{joseph2022}.\\[.15cm]
+\textbf{Ventanas deslizantes.} Para las arquitecturas profundas, las series se reorganizan en tensores tridimensionales de forma $(N, W, F)$, donde $N$ es el número de muestras, $W$ el tamaño de ventana (treinta ciclos) y $F$ el número de características. Cada ventana queda asociada al valor de RUL de su último ciclo. Los motores cuyo historial es menor que la ventana se rellenan al inicio repitiendo su primer ciclo, para no introducir artefactos de degradación artificial \cite{joseph2022windows}.\\[.15cm]
 
-\textbf{Selección híbrida de características.} Las tres operaciones anteriores elevan de la fábrica de características elevan la dimensionalidad: en los subconjuntos de una sola condición de vuelo (FD001 y FD003), las diecisiete variables de entrada (catorce sensores y tres variables de ajuste) se expanden a ciento dos columnas, mientras que en FD002 y FD004, donde la normalización por régimen descarta las variables de ajuste, la expansión parte de catorce sensores. Para reducir esa dimensionalidad se aplica una selección en dos etapas: primero se aplica un filtro univariado de información mutua que conserva el sesenta por ciento superior, y en seguido lugar un selector embebido basado en Random Forest que retiene las veinticinco características de mayor importancia. La selección se ajusta de forma independiente dentro de cada pliegue, tal como se describió en la sección 3.3.
+\textbf{Selección híbrida de características.} Las tres operaciones anteriores elevan de la fábrica de características elevan la dimensionalidad: en los subconjuntos de una sola condición de vuelo (FD001 y FD003), las diecisiete variables de entrada (catorce sensores y tres variables de ajuste) se expanden a ciento dos columnas, mientras que en FD002 y FD004, donde la normalización por régimen descarta las variables de ajuste, la expansión parte de catorce sensores. Para reducir esa dimensionalidad se aplica una selección en dos etapas: primero se aplica un filtro univariado de información mutua que conserva el sesenta por ciento superior, y en seguido lugar un selector embebido basado en Random Forest que retiene las veinticinco características de mayor importancia. La selección se ajusta de forma independiente dentro de cada pliegue, tal como se describió en la sección 3.4.
 
-\section{Tratamiento del Desbalance}
-% Piecewise Linear RUL Target
+\section{Modelos y Configuración}
 
-\section{Implementación de Modelos}
-\subsection{Wrapper de Memoria Asociativa}
-\subsection{Configuración de Baselines}
+Esta sección describe los modelos que se comparan en el experimento y su configuración. Por un lado se encuentran los siete algoritmos de referencia que abarcan las familias del aprendizaje automático clásico y del aprendizaje profundo, y por otro se tiene al Predictor Gamma, que es el modelo propuesto en este trabajo. Todos los modelos se integran al pipeline mediante una interfaz común de ajuste y predicción de modo que consumen las mismas características y participan de la misma validación pareada.
+
+\subsection{Algoritmos de Referencia}
+
+Los siete algoritmos de referencia se dividen en dos grupos. El primero de ellos es el de aprendizaje automático clásico, que está formado por tres ensambles de árboles, estos son  Random Forest que representa el bagging, y XGBoost y LightGBM que representan el boosting, y por el Support Vector Regression, que representa los métodos de kernel. El segundo grupo, de aprendizaje profundo, lo integran el perceptrón multicapa MLP, la red convolucional unidimensional CNN 1D y la LSTM. Los modelos clásicos operan sobre el vector de características planas, al igual que el MLP, mientras que la CNN 1D y la LSTM consumen los tensores tridimensionales construidos en la sección 3.5.\\[.15cm]
+
+Cada modelo se instancia a partir de los parámetros base definidos en el archivo de configuración del experimento. La tabla~\ref{tab:baselines} resume esa configuración inicial, que es el punto de partida común para todos los subconjuntos. Estos valores constituyen los parámetros de referencia, tammbién la búsqueda de valores óptimos se describe en la sección 3.7.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Parámetros base de los algoritmos de referencia}
+\label{tab:baselines}
+\begin{tabular}{l l p{7.5cm}}
+\toprule
+\textbf{Modelo} & \textbf{Familia} & \textbf{Parámetros base} \\
+\midrule
+Random Forest & Ensamble (bagging) & 100 árboles, profundidad máxima 15 \\
+XGBoost & Ensamble (boosting) & 100 árboles, profundidad 6, tasa de aprendizaje 0.1, subsample 0.8 \\
+LightGBM & Ensamble (boosting) & 100 árboles, 31 hojas, tasa de aprendizaje 0.1, subsample 0.8 \\
+SVR & Método de kernel & kernel RBF, $C=1.0$, $\varepsilon=0.1$ \\
+MLP & Red neuronal & 2 capas ocultas [128, 64], dropout 0.2, tasa de aprendizaje 0.001 \\
+CNN 1D & Red convolucional & 3 capas [32, 64, 128], kernel 3, dropout 0.2, tasa de aprendizaje 0.001 \\
+LSTM & Red recurrente & 64 unidades, 2 capas, dropout 0.2, tasa de aprendizaje 0.001 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Predictor Gamma}
+
+El Predictor Gamma es el modelo propuesto en este trabajo, y su fundamento matemático se desarrolló en la sección 2.9. Se trata de un modelo del tipo asociativo del paradigma supervisado que en lugar de ajustar pesos mediante descenso de gradiente, memoriza un conjunto fundamental de patrones y decide por similitud. Para la tarea de regresión que representa la estimación del RUL, el modelo adapta el clasificador Gamma mediante una fase de discretización de la variable objetivo continua en intervalos, entrenando así el clasificador sobre las características codificadas y decodificando la clase resultante a un valor numérico.\\[.15cm]
+
+En este experimento, la configuración del Predictor Gamma es la siguiente: el objetivo RUL se discretiza en cincuenta intervalos de ancho uniforme y la predicción se decodifica al centroide del intervalo ganador. Las entradas se codifican mediante la codificación Johnson-Möbius modificada descrita en la sección 2.9, de modo que las componentes reales de los sensores se transforman en patrones binarios sobre los que opera el clasificador Gamma.\\[.15cm]
+
+Al igual que los algoritmos utilizados de referencia, el Predictor Gamma se integra al pipeline mediante la misma interfaz de ajuste y predicción: recibe el mismo vector de características planas y participa de la misma validación pareada. Esta uniformidad garantiza que cualquier diferencia de desempeño sea atribuible a la naturaleza del modelo y no a la preparación de los datos.
+
+\section{Optimización de Hiperparámetros}
+
+\section{Protocolo de Evaluación}
 
 \section{Perfilado de Recursos Computacionales}
 
-\section{Protocolo de Ejecución}
-
-\section{Herramientas y Entorno}
+\section{Reproducibilidad y Entorno}
