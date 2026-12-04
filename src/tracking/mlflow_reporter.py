@@ -224,6 +224,21 @@ def log_omnibus_comparission(
         print(f"{m:<18} {cv_str:<22} {t_rmse:<12.2f} {ram:<14} {lat:<14}")
     print("=" * 95 + "\n")
 
+def log_candidates_to_mlflow(
+    candidates: list[dict], model_name: str, subset: str, objective: str
+) -> None:
+    """Registra cada candidato de Random Search como un run anidado en MLflow."""
+    for cand in candidates:
+        with mlflow.start_run(run_name=f"candidate_{cand['number']}", nested=True):
+            mlflow.set_tags({
+                "model_name": model_name,
+                "subset": subset,
+                "stage": "optimization",
+            })
+            mlflow.log_params(cand["params"])
+            mlflow.log_metrics({objective: float(cand["value"])})
+
+
 def log_trials_to_mlflow(study_name: str, model_name: str, subset: str, objective: str, storage: str) -> None:
     """
     Registra cada trial del study como un run anidado bajo el run padre en el MLflow.
