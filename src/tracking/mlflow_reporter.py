@@ -6,7 +6,6 @@ import logging
 from typing import Dict, List, Optional
 
 import mlflow
-import optuna
 import numpy as np
 
 from src.evaluation.statistical_tests import compare_multiple_models
@@ -237,23 +236,3 @@ def log_candidates_to_mlflow(
             })
             mlflow.log_params(cand["params"])
             mlflow.log_metrics({objective: float(cand["value"])})
-
-
-def log_trials_to_mlflow(study_name: str, model_name: str, subset: str, objective: str, storage: str) -> None:
-    """
-    Registra cada trial del study como un run anidado bajo el run padre en el MLflow.
-    """
-
-    study = optuna.load_study(study_name = study_name, storage = storage)
-    for trial in study.trials:
-        with mlflow.start_run(run_name = f"trial_{trial.number}", nested = True):
-            mlflow.set_tags({
-                "model_name" : model_name,
-                "subset" : subset,
-                "stage": "optimization",
-                "trial_state": str(trial.state)
-            })
-            if trial.params:
-                mlflow.log_params(trial.params)
-            if trial.value is not None:
-                mlflow.log_metrics({f"{objective}": float(trial.value)})
