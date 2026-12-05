@@ -17,7 +17,15 @@ from src.features.windowing import scale_and_window_fold
 from src.models.base import BaseModel
 from src.models.factory import build_model
 from src.models.pytorch_wrapper import PyTorchModel
-from src.evaluation.metrics import rmse, mae, nasa_score, profile_resource_usage
+from src.evaluation.metrics import (
+    rmse,
+    mae,
+    nasa_score,
+    smape,
+    model_size_mb,
+    parameter_count,
+    profile_resource_usage,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -143,6 +151,9 @@ def evaluate_model_cv(
 
         train_time = train_profiler.elapsed_time
         train_ram = train_profiler.peak_memory_mb
+        train_ram_delta = train_profiler.peak_memory_delta_mb
+        model_size = model_size_mb(model)
+        n_params = parameter_count(model)
 
         # 5. Inferencia con perfilado de latencia
         with profile_resource_usage() as inf_profiler:
@@ -155,15 +166,20 @@ def evaluate_model_cv(
         f_rmse = rmse(y_val, y_pred)
         f_mae = mae(y_val, y_pred)
         f_nasa = nasa_score(y_val, y_pred)
+        f_smape = smape(y_val, y_pred)
 
         fold_metrics.append({
             "fold": fold_indx,
             "rmse": f_rmse,
             "mae": f_mae,
             "nasa_score": f_nasa,
+            "smape": f_smape,
             "train_time_sec": train_time,
             "latency_ms_engine": latency_ms_per_engine,
             "peak_ram_mb": train_ram,
+            "ram_delta_mb": train_ram_delta,
+            "model_size_mb": model_size,
+            "n_params": n_params,
             "n_features": len(current_features),
         })
 
@@ -172,17 +188,23 @@ def evaluate_model_cv(
         last_features = current_features
 
         logger.info(
-            "Fold %d/%d (%d features) - RMSE: %.2f | MAE: %.2f | NASA: %.2f | Train: %.2fs | RAM: %.1fMB",
-            fold_indx, n_folds, len(current_features), f_rmse, f_mae, f_nasa, train_time, train_ram
+            "Fold %d/%d (%d features) - RMSE: %.2f | MAE: %.2f | NASA: %.2f | sMAPE: %.2f%% | "
+            "Train: %.2fs | RAM pico: %.1fMB | Delta RAM: %.1fMB | Modelo: %.2fMB | Params: %d",
+            fold_indx, n_folds, len(current_features), f_rmse, f_mae, f_nasa, f_smape,
+            train_time, train_ram, train_ram_delta, model_size, n_params,
         )
 
     # 7. Agregación estadística de los folds
     rmse_arr = np.array([f["rmse"] for f in fold_metrics])
     mae_arr = np.array([f["mae"] for f in fold_metrics])
     nasa_arr = np.array([f["nasa_score"] for f in fold_metrics])
+    smape_arr = np.array([f["smape"] for f in fold_metrics])
     train_time_arr = np.array([f["train_time_sec"] for f in fold_metrics])
     latency_arr = np.array([f["latency_ms_engine"] for f in fold_metrics])
     ram_arr = np.array([f["peak_ram_mb"] for f in fold_metrics])
+    ram_delta_arr = np.array([f["ram_delta_mb"] for f in fold_metrics])
+    model_size_arr = np.array([f["model_size_mb"] for f in fold_metrics])
+    n_params_arr = np.array([f["n_params"] for f in fold_metrics])
 
     summary = {
         "cv_rmse_mean": float(np.mean(rmse_arr)),
@@ -191,16 +213,37 @@ def evaluate_model_cv(
         "cv_mae_std": float(np.std(mae_arr)),
         "cv_nasa_mean": float(np.mean(nasa_arr)),
         "cv_nasa_std": float(np.std(nasa_arr)),
+        "cv_smape_mean": float(np.mean(smape_arr)),
+        "cv_smape_std": float(np.std(smape_arr)),
         "train_time_mean": float(np.mean(train_time_arr)),
+        "train_time_std": float(np.std(train_time_arr)),
         "latency_ms_mean": float(np.mean(latency_arr)),
         "peak_ram_mean": float(np.mean(ram_arr)),
+        "peak_ram_std": float(np.std(ram_arr)),
+        "ram_delta_mean": float(np.mean(ram_delta_arr)),
+        "ram_delta_std": float(np.std(ram_delta_arr)),
+        "model_size_mean": float(np.mean(model_size_arr)),
+        "model_size_std": float(np.std(model_size_arr)),
+        "n_params_mean": float(np.mean(n_params_arr)),
+        "n_params_std": float(np.std(n_params_arr)),
         "n_features_selected": len(last_features),
     }
 
     logger.info(
-        "=== Resumen CV %s: RMSE: %.2f ± %.2f | MAE: %.2f | NASA: %.2f (%d features) ===",
-        model_name.upper(), summary["cv_rmse_mean"], summary["cv_rmse_std"],
-        summary["cv_mae_mean"], summary["cv_nasa_mean"], summary["n_features_selected"]
+        "=== Resumen CV %s: RMSE: %.2f ± %.2f | MAE: %.2f ± %.2f | NASA: %.2f ± %.2f | "
+        "sMAPE: %.2f ± %.2f%% | Train: %.2f ± %.2fs | RAM pico: %.1f ± %.1fMB | "
+        "Delta RAM: %.1f ± %.1fMB | Modelo: %.2f ± %.2fMB | Params: %.0f ± %.0f (%d features) ===",
+        model_name.upper(),
+        summary["cv_rmse_mean"], summary["cv_rmse_std"],
+        summary["cv_mae_mean"], summary["cv_mae_std"],
+        summary["cv_nasa_mean"], summary["cv_nasa_std"],
+        summary["cv_smape_mean"], summary["cv_smape_std"],
+        summary["train_time_mean"], summary["train_time_std"],
+        summary["peak_ram_mean"], summary["peak_ram_std"],
+        summary["ram_delta_mean"], summary["ram_delta_std"],
+        summary["model_size_mean"], summary["model_size_std"],
+        summary["n_params_mean"], summary["n_params_std"],
+        summary["n_features_selected"],
     )
 
     return {
@@ -238,13 +281,17 @@ def evaluate_on_test_set(
     t_rmse = float(rmse(y_test, y_pred))
     t_mae = float(mae(y_test, y_pred))
     t_nasa = float(nasa_score(y_test, y_pred))
+    t_smape = float(smape(y_test, y_pred))
 
-    logger.info(f">>> TEST SET OFICIAL: RMSE {t_rmse:.2f} | MAE {t_mae:.2f} | NASA {t_nasa:.2f} | Latencia {latency_ms_per_engine:.2f} ms")
+    logger.info(f">>> TEST SET OFICIAL: RMSE {t_rmse:.2f} | MAE {t_mae:.2f} | NASA {t_nasa:.2f} | sMAPE {t_smape:.2f}% | Latencia {latency_ms_per_engine:.2f} ms")
     return {
         "test_rmse": t_rmse,
         "test_mae": t_mae,
         "test_nasa_score": t_nasa,
+        "test_smape": t_smape,
         "test_latency_ms_engine": latency_ms_per_engine,
+        "test_model_size_mb": model_size_mb(model),
+        "test_n_params": parameter_count(model),
         "y_pred_test":  y_pred
     }
 

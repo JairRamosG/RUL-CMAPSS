@@ -7,6 +7,8 @@ and profiling computational resource usage.
 
 import time
 import functools
+import pickle
+import threading
 from typing import Dict, Any
 from contextlib import contextmanager
 
@@ -16,33 +18,78 @@ import numpy as np
 
 class ResourceProfiler:
     """Context manager for profiling resource usage.
-    
-    Captures elapsed time and peak memory usage during execution.
-    
+
+    Captures elapsed time and peak memory usage during execution. Peak memory
+    is sampled by a background thread so short-lived spikes inside the block
+    are not missed.
+
     Attributes:
         elapsed_time: Time elapsed in seconds.
-        peak_memory_mb: Peak memory usage in megabytes.
+        peak_memory_mb: Peak RSS in megabytes during the block.
+        start_memory_mb: RSS in megabytes when the block started.
+        peak_memory_delta_mb: Peak RSS minus start RSS in megabytes.
     """
-    
+
+    _SAMPLE_INTERVAL_SEC = 0.05
+
     def __init__(self):
         """Initialize the profiler."""
         self.elapsed_time: float = 0.0
         self.peak_memory_mb: float = 0.0
+        self.start_memory_mb: float = 0.0
+        self.peak_memory_delta_mb: float = 0.0
         self._start_time: float = 0.0
-        self._start_memory: float = 0.0
-    
+        self._process = None
+        self._stop_event = None
+        self._sampler_thread = None
+        self._lock = threading.Lock()
+        self._peak_mb: float = 0.0
+
+    def _sample_memory(self, process, stop_event: threading.Event) -> None:
+        """Sample process RSS until the stop event is set."""
+        while not stop_event.wait(self._SAMPLE_INTERVAL_SEC):
+            try:
+                rss_mb = process.memory_info().rss / (1024 * 1024)
+            except Exception:
+                continue
+            with self._lock:
+                if rss_mb > self._peak_mb:
+                    self._peak_mb = rss_mb
+
     def __enter__(self):
-        """Start profiling."""
-        self._start_time = time.time()
-        self._start_memory = psutil.Process().memory_info().rss / (1024 * 1024)
-        self.peak_memory_mb = self._start_memory
+        """Start profiling and the background memory sampler."""
+        self._start_time = time.perf_counter()
+        self._process = psutil.Process()
+        self.start_memory_mb = self._process.memory_info().rss / (1024 * 1024)
+        self._peak_mb = self.start_memory_mb
+        self._stop_event = threading.Event()
+        self._sampler_thread = threading.Thread(
+            target=self._sample_memory,
+            args=(self._process, self._stop_event),
+            daemon=True,
+        )
+        self._sampler_thread.start()
         return self
-    
+
     def __exit__(self, exc_type, exc_val, exc_tb):
         """Stop profiling and calculate final metrics."""
-        self.elapsed_time = time.time() - self._start_time
-        current_memory = psutil.Process().memory_info().rss / (1024 * 1024)
-        self.peak_memory_mb = max(self.peak_memory_mb, current_memory)
+        self._stop_event.set()
+        if self._sampler_thread is not None:
+            self._sampler_thread.join(timeout=1.0)
+
+        try:
+            current_memory = self._process.memory_info().rss / (1024 * 1024)
+        except Exception:
+            current_memory = self._peak_mb
+
+        with self._lock:
+            if current_memory > self._peak_mb:
+                self._peak_mb = current_memory
+            peak_memory = self._peak_mb
+
+        self.elapsed_time = time.perf_counter() - self._start_time
+        self.peak_memory_mb = peak_memory
+        self.peak_memory_delta_mb = max(peak_memory - self.start_memory_mb, 0.0)
         return False
     
     def to_dict(self) -> Dict[str, float]:
@@ -102,6 +149,58 @@ def get_system_info() -> Dict[str, Any]:
     }
 
 
+def _unwrap_estimator(model: Any) -> Any:
+    """Return the underlying estimator/module when a wrapper is provided."""
+    inner = getattr(model, "model", None)
+    if inner is None:
+        inner = getattr(model, "module", model)
+    return inner
+
+
+def parameter_count(model: Any) -> int:
+    """Count trainable parameters for PyTorch models.
+
+    Args:
+        model: Wrapper or raw estimator. Sklearn estimators and any other
+            non-PyTorch object report 0 parameters.
+
+    Returns:
+        Total number of parameters, or 0 on any failure.
+    """
+    try:
+        inner = _unwrap_estimator(model)
+        if hasattr(inner, "parameters"):
+            return int(sum(p.numel() for p in inner.parameters()))
+        return 0
+    except Exception:
+        return 0
+
+
+def model_size_mb(model: Any) -> float:
+    """Estimate model size in megabytes.
+
+    For PyTorch models the size is derived from parameter storage; for other
+    estimators it falls back to the pickled representation.
+
+    Args:
+        model: Wrapper or raw estimator.
+
+    Returns:
+        Model size in megabytes, or 0.0 on any failure.
+    """
+    try:
+        inner = _unwrap_estimator(model)
+        if hasattr(inner, "parameters"):
+            size_bytes = sum(
+                p.numel() * p.element_size() for p in inner.parameters()
+            )
+        else:
+            size_bytes = len(pickle.dumps(inner))
+        return size_bytes / (1024 ** 2)
+    except Exception:
+        return 0.0
+
+
 # Profiling decorator
 def profile_function(func):
     """Decorator to profile function execution.
@@ -147,6 +246,45 @@ def mae(y_true: np.ndarray, y_pred: np.ndarray) -> float:
         MAE value.
     """
     return np.mean(np.abs(y_true - y_pred))
+
+
+def smape(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    """Calculate the Symmetric Mean Absolute Percentage Error (sMAPE).
+
+    The result is expressed as a percentage in [0, 100]. Each sample
+    contributes a term 2 * |y_true - y_pred| / (|y_true| + |y_pred|).
+    Terms with a zero denominator contribute 0, so a 0/0 comparison
+    counts as 0 while a single-zero comparison counts as 2 (i.e. 200%).
+
+    Args:
+        y_true: True values.
+        y_pred: Predicted values.
+
+    Returns:
+        sMAPE value as a percentage.
+
+    Raises:
+        ValueError: If y_true and y_pred do not have the same shape after
+            flattening.
+    """
+    y_true = np.asarray(y_true).flatten()
+    y_pred = np.asarray(y_pred).flatten()
+
+    if y_true.shape != y_pred.shape:
+        raise ValueError(
+            "y_true and y_pred must have the same shape, "
+            f"got {y_true.shape} and {y_pred.shape}"
+        )
+
+    denom = np.abs(y_true) + np.abs(y_pred)
+    diff = np.abs(y_true - y_pred)
+    terms = np.divide(
+        2.0 * diff,
+        denom,
+        out=np.zeros_like(denom, dtype=float),
+        where=denom != 0,
+    )
+    return float(100.0 * np.mean(terms))
 
 
 def nasa_score(y_true: np.ndarray, y_pred: np.ndarray) -> float:

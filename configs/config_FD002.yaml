@@ -175,7 +175,7 @@ evaluation:
     alpha: 0.05
     higher_is_better: false
     force_test: null
-    metrics_to_compare: ["rmse", "mae", "nasa_score", "latency_ms_engine", "peak_ram_mb", "train_time_sec"]
+    metrics_to_compare: ["rmse", "mae", "nasa_score", "peak_ram_mb", "train_time_sec", "smape"]
 
 # Configuracion del experimento
 experiment:

@@ -15,13 +15,21 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.utils.runtime import configure_threads
+
+configure_threads()
+
 import mlflow
 
 from src.utils.config import load_config
 from src.data.pipeline import prepare_raw_data, extract_features
 from src.utils.reproducibility import set_seed
 from src.evaluation.cross_validation import evaluate_model_cv, prepare_cv_feature_selection
-from src.tracking.mlflow_reporter import init_mlflow, log_candidates_to_mlflow
+from src.tracking.mlflow_reporter import (
+    init_mlflow,
+    log_candidates_to_mlflow,
+    log_runtime_info,
+)
 from src.models.optimization import (
     export_best_params,
     optimize_hyperparameters,
@@ -107,6 +115,7 @@ def main() -> None:
 
         with mlflow.start_run(run_name=model_name):
             mlflow.set_tags({"model_name": model_name, "subset": subset, "stage": "optimization"})
+            log_runtime_info()
             results = optimize_hyperparameters(
                 model_name=model_name,
                 base_params=baseline_params.get(model_name, {}),

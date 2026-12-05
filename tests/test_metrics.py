@@ -6,6 +6,9 @@ from src.evaluation.metrics import (
     rmse,
     mae,
     nasa_score,
+    smape,
+    model_size_mb,
+    parameter_count,
     ResourceProfiler,
     profile_resource_usage,
     get_system_info,
@@ -102,6 +105,66 @@ class TestMAE:
 
         result = mae(y_true, y_pred)
         assert np.isscalar(result) or result.ndim == 0
+
+
+class TestSMAPE:
+    """Tests for Symmetric Mean Absolute Percentage Error."""
+
+    def test_perfect_prediction(self):
+        """sMAPE is 0 when predictions are exact."""
+        y_true = np.array([100, 200, 300])
+        y_pred = np.array([100, 200, 300])
+
+        assert smape(y_true, y_pred) == 0.0
+
+    def test_known_values(self):
+        """sMAPE calculates correctly with known values."""
+        y_true = np.array([100.0, 100.0])
+        y_pred = np.array([110.0, 90.0])
+
+        # Terms: 2*10/(100+110) and 2*10/(100+90)
+        expected = 100.0 * np.mean([20.0 / 210.0, 20.0 / 190.0])
+        assert np.isclose(smape(y_true, y_pred), expected, atol=1e-6)
+
+        # A single overestimation of 10 contributes 100*20/210 ≈ 9.5238
+        assert np.isclose(
+            smape(np.array([100.0]), np.array([110.0])), 9.5238, atol=1e-4
+        )
+
+    def test_both_zero_is_zero(self):
+        """A 0/0 comparison contributes 0 to sMAPE."""
+        assert smape(np.array([0.0]), np.array([0.0])) == 0.0
+
+    def test_one_zero_is_two_hundred(self):
+        """A single-zero comparison contributes 200% to sMAPE."""
+        assert smape(np.array([0.0]), np.array([10.0])) == 200.0
+
+    def test_shape_mismatch_raises(self):
+        """Mismatched input sizes raise a ValueError."""
+        with pytest.raises(ValueError):
+            smape(np.array([1.0, 2.0, 3.0]), np.array([1.0, 2.0]))
+
+    def test_empty_input_matches_existing_metrics(self):
+        """Empty input returns NaN, like rmse and mae."""
+        empty = np.array([])
+
+        assert np.isnan(smape(empty, empty))
+        assert np.isnan(rmse(empty, empty))
+        assert np.isnan(mae(empty, empty))
+
+    def test_multidimensional_inputs_are_flattened(self):
+        """Multi-dimensional inputs are flattened before computing sMAPE."""
+        y_true = np.array([[100.0, 100.0], [100.0, 100.0]])
+        y_pred = np.array([[110.0, 90.0], [110.0, 90.0]])
+
+        flattened_true = y_true.flatten()
+        flattened_pred = y_pred.flatten()
+
+        assert np.isclose(
+            smape(y_true, y_pred),
+            smape(flattened_true, flattened_pred),
+            atol=1e-12,
+        )
 
 
 class TestNASAScore:
@@ -219,6 +282,52 @@ class TestResourceProfiler:
         with pytest.raises(ZeroDivisionError):
             with ResourceProfiler():
                 1 / 0
+
+    def test_tracks_start_memory_and_delta(self):
+        """The profiler exposes start RSS and the peak-minus-start delta."""
+        with ResourceProfiler() as profiler:
+            pass
+
+        assert profiler.start_memory_mb > 0
+        assert profiler.peak_memory_mb >= profiler.start_memory_mb
+        assert profiler.peak_memory_delta_mb >= 0.0
+        assert np.isclose(
+            profiler.peak_memory_delta_mb,
+            profiler.peak_memory_mb - profiler.start_memory_mb,
+        )
+
+
+class TestModelSizeAndParams:
+    """Tests for model_size_mb and parameter_count."""
+
+    def test_sklearn_model_has_size_but_no_params(self):
+        """A scikit-learn estimator reports a positive size and zero params."""
+        from sklearn.linear_model import LinearRegression
+
+        model = LinearRegression()
+
+        assert model_size_mb(model) > 0.0
+        assert parameter_count(model) == 0
+
+    def test_torch_linear_parameter_count_and_size(self):
+        """A torch.nn.Linear reports its expected param count and positive size."""
+        import torch
+
+        model = torch.nn.Linear(4, 2)
+
+        # weight: 2 * 4 params; bias: 2 params
+        assert parameter_count(model) == 10
+        assert model_size_mb(model) > 0.0
+
+    def test_wrapper_is_unwrapped(self):
+        """A wrapper exposing a raw estimator is unwrapped before measuring."""
+        from sklearn.linear_model import LinearRegression
+        from src.models.sklearn_wrapper import SKLearnModel
+
+        wrapped = SKLearnModel(LinearRegression())
+
+        assert model_size_mb(wrapped) > 0.0
+        assert parameter_count(wrapped) == 0
 
 
 class TestProfileResourceUsage:

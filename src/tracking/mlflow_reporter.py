@@ -9,10 +9,35 @@ import mlflow
 import numpy as np
 
 from src.evaluation.statistical_tests import compare_multiple_models
+from src.utils.runtime import get_runtime_info
 
 
 
 logger = logging.getLogger(__name__)
+
+
+def _runtime_tags(runtime_info: dict) -> dict:
+    """Flatten runtime information into searchable MLflow tags (all str)."""
+    system = runtime_info.get("system", {})
+    gpu = runtime_info.get("gpu", {})
+    threads = runtime_info.get("threads", {})
+
+    tags = {
+        "hardware_cpu": str(system.get("cpu_model", "")),
+        "hardware_cpu_count": str(system.get("cpu_count", "")),
+        "hardware_ram_gb": str(system.get("ram_total_gb", "")),
+        "hardware_gpu": str(gpu.get("name", "none")) if gpu.get("available") else "none",
+    }
+    for key, value in threads.items():
+        tags[f"threads_{key}"] = str(value)
+    return tags
+
+
+def log_runtime_info() -> None:
+    """Log the runtime snapshot artifact and its flattened hardware tags."""
+    runtime_info = get_runtime_info()
+    mlflow.log_dict(runtime_info, "runtime_info.json")
+    mlflow.set_tags(_runtime_tags(runtime_info))
 
 
 def init_mlflow(config:dict) -> None:
@@ -59,6 +84,9 @@ def log_model_run_to_MLflow(
             "stage": "baseline" 
         })
 
+        # Runtime environment (artifact + searchable hardware/thread tags)
+        log_runtime_info()
+
         # Parámetros globales y del modelo
         params_to_log = {
             "rul_max": config.get("data", {}).get("rul_max", 125),
@@ -79,17 +107,38 @@ def log_model_run_to_MLflow(
             "cv_mae_mean": summary.get("cv_mae_mean", 0.0),
             "cv_mae_std": summary.get("cv_mae_std", 0.0),
             "cv_nasa_mean": summary.get("cv_nasa_mean", 0.0),
+            "cv_nasa_std": summary.get("cv_nasa_std", 0.0),
+            "cv_smape_mean": summary.get("cv_smape_mean", 0.0),
+            "cv_smape_std": summary.get("cv_smape_std", 0.0),
             "train_time_mean_sec": summary.get("train_time_mean", 0.0),
+            "train_time_std": summary.get("train_time_std", 0.0),
             "peak_ram_mean_mb": summary.get("peak_ram_mean", 0.0),
-            "latency_mean_ms_engine": summary.get("latency_ms_mean", 0.0)
+            "peak_ram_std": summary.get("peak_ram_std", 0.0),
+            "ram_delta_mean": summary.get("ram_delta_mean", 0.0),
+            "ram_delta_std": summary.get("ram_delta_std", 0.0),
+            "model_size_mean": summary.get("model_size_mean", 0.0),
+            "model_size_std": summary.get("model_size_std", 0.0),
+            "n_params_mean": summary.get("n_params_mean", 0.0),
+            "n_params_std": summary.get("n_params_std", 0.0)
         })
 
-        # Métricas sobre el test oficial
+        # Registros completos por fold (trazabilidad)
+        mlflow.log_dict(
+            {"fold_metrics": cv_res.get("fold_metrics", [])},
+            "fold_metrics.json",
+        )
+
+        # Métricas sobre el test oficial y el reentrenamiento final
         mlflow.log_metrics({
             "test_rmse": test_res.get("test_rmse", 0.0),
             "test_mae": test_res.get("test_mae", 0.0),
             "test_nasa_score": test_res.get("test_nasa_score", 0.0),
-            "test_latency_ms_engine": test_res.get("test_latency_ms_engine", 0.0)
+            "test_smape": test_res.get("test_smape", 0.0),
+            "test_model_size_mb": test_res.get("test_model_size_mb", 0.0),
+            "test_n_params": test_res.get("test_n_params", 0.0),
+            "final_train_time_sec": test_res.get("final_train_time_sec", 0.0),
+            "final_peak_ram_mb": test_res.get("final_peak_ram_mb", 0.0),
+            "final_ram_delta_mb": test_res.get("final_ram_delta_mb", 0.0)
         })
     logger.info(f"Resultados del modelo {model_name.upper()} registrados en MLflow")
 
@@ -130,7 +179,7 @@ def log_omnibus_comparission(
         "rmse",
         "mae",
         "nasa_score",
-        "latency_ms_engine",
+        "smape",
         "peak_ram_mb",
         "train_time_sec"
     ])
@@ -142,7 +191,7 @@ def log_omnibus_comparission(
         "rmse": "Precisión (RMSE)",
         "mae": "Error Absoluto (MAE)",
         "nasa_score": "Seguridad (NASA Score)",
-        "latency_ms_engine": "Latencia de Inferencia (ms)",
+        "smape": "Error Relativo (sMAPE %)",
         "peak_ram_mb": "Memoria RAM Pico (MB)",
         "train_time_sec": "Tiempo de Entrenamiento (s)",
     }
@@ -156,6 +205,9 @@ def log_omnibus_comparission(
             "subset": config.get("subset", "FD001"),
             "num_models": str(len(model_names)),
         })
+
+        # Runtime environment (artifact + searchable hardware/thread tags)
+        log_runtime_info()
 
         # Estabilidad de la selección de características (Issue #5, criterio 5)
         if fold_feature_map is not None and feature_counts is not None:
@@ -200,28 +252,29 @@ def log_omnibus_comparission(
             })
 
     # 3. Imprimir la Tabla Resumen Consolidada en Consola
-    print("\n" + "=" * 95)
-    print(f"{'RESUMEN DE TEST ESTADÍSTICOS CON GRUPOS PAREADOS':^95}")
-    print("=" * 95)
+    print("\n" + "=" * 120)
+    print(f"{'RESUMEN DE TEST ESTADÍSTICOS CON GRUPOS PAREADOS':^120}")
+    print("=" * 120)
     print(f"{'Dimension':<30} {'Prueba Utilizada':<24} {'Omnibus p-val':<16} {'Significante?':<10} {'Modelo #1':<15}")
-    print("-" * 95)
+    print("-" * 120)
     for row in stat_summaries:
         print(f"{row['metric']:<30} {row['test_used']:<24} {row['p_value']:<16.4e} {row['significant']:<10} {row['best_model']:<15}")
-    print("=" * 95)
+    print("=" * 120)
 
     # 4. Tabla de Métricas por Modelo
-    print(f"{'TABLA RESUMEN DE RENDIMIENTO':^95}")
-    print("-" * 95)
-    print(f"{'Modelo':<18} {'CV RMSE (μ ± σ)':<22} {'Test RMSE':<12} {'RAM Pico':<14} {'Latencia (ms)':<14}")
-    print("-" * 95)
+    print(f"{'TABLA RESUMEN DE RENDIMIENTO':^120}")
+    print("-" * 120)
+    print(f"{'Modelo':<18} {'CV RMSE (μ ± σ)':<22} {'Test RMSE':<12} {'RAM Pico':<14} {'Train time (μ ± σ)':<22} {'Model size (MB)':<16}")
+    print("-" * 120)
     for m in model_names:
         cv_s = cv_results_all[m].get("summary", {})
         cv_str = f"{cv_s.get('cv_rmse_mean', 0.0):.2f} ± {cv_s.get('cv_rmse_std', 0.0):.2f}"
         t_rmse = test_results_all.get(m, {}).get("test_rmse", 0.0)
         ram = f"{cv_s.get('peak_ram_mean', 0.0):.1f} MB"
-        lat = f"{cv_s.get('latency_ms_mean', 0.0):.2f} ms"
-        print(f"{m:<18} {cv_str:<22} {t_rmse:<12.2f} {ram:<14} {lat:<14}")
-    print("=" * 95 + "\n")
+        train_str = f"{cv_s.get('train_time_mean', 0.0):.2f} ± {cv_s.get('train_time_std', 0.0):.2f} s"
+        size_str = f"{cv_s.get('model_size_mean', 0.0):.3f} MB"
+        print(f"{m:<18} {cv_str:<22} {t_rmse:<12.2f} {ram:<14} {train_str:<22} {size_str:<16}")
+    print("=" * 120 + "\n")
 
 def log_candidates_to_mlflow(
     candidates: list[dict], model_name: str, subset: str, objective: str

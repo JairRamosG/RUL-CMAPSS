@@ -20,11 +20,16 @@ import argparse
 import logging
 from pathlib import Path
 import sys
-import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
+
+from src.utils.runtime import configure_threads
+
+configure_threads()
+
+import numpy as np
 
 from src.data.loader import load_cmapss
 from src.data.preprocessing import remove_constant_sensors, compute_piecewise_rul
@@ -208,13 +213,17 @@ def main() -> None:
         fit_kwargs = {}
         if isinstance(final_model, PyTorchModel) and args.dry_run:
             fit_kwargs = {"epochs": 2}
-        final_model.fit(X_train_full, y_train_full, **fit_kwargs)
+        with profile_resource_usage() as final_train_profiler:
+            final_model.fit(X_train_full, y_train_full, **fit_kwargs)
 
         test_res = evaluate_on_test_set(
             model=final_model,
             X_test=X_test_final,
             y_test=y_test_official,
         )
+        test_res["final_train_time_sec"] = final_train_profiler.elapsed_time
+        test_res["final_peak_ram_mb"] = final_train_profiler.peak_memory_mb
+        test_res["final_ram_delta_mb"] = final_train_profiler.peak_memory_delta_mb
         test_results_all[m_name] = test_res
 
         # Registrar Run en MLflow

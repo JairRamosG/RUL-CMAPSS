@@ -143,6 +143,7 @@ def main_env(monkeypatch):
     monkeypatch.setattr(cli, "evaluate_model_cv", fake_evaluate_model_cv)
     monkeypatch.setattr(cli, "optimize_hyperparameters", fake_optimize_hyperparameters)
     monkeypatch.setattr(cli, "log_candidates_to_mlflow", fake_log_candidates_to_mlflow)
+    monkeypatch.setattr(cli, "log_runtime_info", lambda: None)
     monkeypatch.setattr(cli.mlflow, "start_run", lambda *args, **kwargs: _DummyRun())
     monkeypatch.setattr(cli.mlflow, "set_tags", lambda tags: None)
     monkeypatch.setattr(cli.mlflow, "log_params", lambda params: None)
