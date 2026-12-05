@@ -323,10 +323,37 @@ e_{ij} = y_{ij} - \bar{y}_{i\cdot} - \bar{y}_{\cdot j} + \bar{y}_{\cdot\cdot},
 \end{equation}
 donde \(y_{ij}\) es el valor de la medida para el modelo \(j\) en el fold \(i\), \(\bar{y}_{i\cdot}\) es la media del fold, \(\bar{y}_{\cdot j}\) es la media del modelo y \(\bar{y}_{\cdot\cdot}\) es la media global.\\[.15cm]
 
-El fundamento de las pruebas se presentó en la sección~2.12; aquí se precisa su aplicación al diseño pareado. La normalidad de los residuales se verifica con la prueba de Shapiro-Wilk. Si el supuesto de normalidad se cumple, se aplica un ANOVA de medidas repetidas (RM-ANOVA) cuando la esfericidad no se satisface, se utiliza la corrección de Greenhouse-Geisser. Si el ANOVA resulta significativo, se realizan comparaciones post-hoc por pares con la corrección de Bonferroni. Si la normalidad no se cumple, se aplica la prueba no paramétrica de Friedman y, cuando esta resulta significativa, el test post-hoc de Nemenyi. En ambos casos se utiliza un nivel de significancia \(\alpha = 0.05\) y se reportan los valores \(p\) corregidos, el estadístico del contraste ómnibus, el rango promedio de cada modelo y la matriz de comparaciones post-hoc.\\[.15cm]
+El fundamento de las pruebas se presentó en la sección~2.12, donde se explicó que la normalidad de los residuales se verifica con la prueba de Shapiro-Wilk. Si el supuesto de normalidad se cumple entonces se aplica un ANOVA de medidas repetidas (RM-ANOVA), y cuando la esfericidad no se satisface se utiliza la corrección de Greenhouse-Geisser. Si el ANOVA resulta significativo entonces se realizan comparaciones post-hoc por pares con la corrección de Bonferroni. Si el supuesto de normalidad no se cumple, se aplica la prueba no paramétrica de Friedman y cuando esta resulta significativa, el test post-hoc de Nemenyi. En ambos casos se utiliza un nivel de significancia \(\alpha = 0.05\) y se reportan los valores \(p\) corregidos, el estadístico del contraste ómnibus, el rango promedio de cada modelo y la matriz de comparaciones post-hoc.\\[.15cm]
 
-El procedimiento se aplica por separado a cada medida de desempeño y a cada subconjunto de C-MAPSS porque la dificultad del problema y la escala de las métricas cambian entre FD001 y FD004. También se aplica a las métricas de recursos de tiempo de entrenamiento y pico de RAM, de modo que el análisis no se limita únicamente a la precisión. La interpretación se concentra en el Predictor Gamma porque el contraste ómnibus indica si existen diferencias globales entre los modelos evaluados y el análisis post-hoc identifica si el Predictor Gamma difiere de cada baseline y en qué dirección. La validación cruzada proporciona la evidencia para esta inferencia, y el conjunto de prueba aporta la estimación final de generalización y se reporta de forma descriptiva sin utilizarlo para repetir el contraste.
+El procedimiento se aplica por separado a cada medida de desempeño y a cada subconjunto de C-MAPSS porque la dificultad del problema y la escala de las métricas cambian entre FD001 y FD004. También se aplica a las métricas de recursos de tiempo de entrenamiento y pico de RAM, de modo que el análisis no se limita únicamente a la precisión. La interpretación de todos los resultados se concentra en el Predictor Gamma porque el contraste ómnibus indica si existen diferencias globales entre los modelos evaluados y el análisis post-hoc identifica si el Predictor Gamma difiere de cada baseline y en qué dirección. La validación cruzada proporciona la evidencia para esta inferencia en cada uno de los folds, y el conjunto de prueba aporta la estimación final de generalización y se reporta de forma descriptiva sin utilizarlo para repetir el contraste.
 
 \section{Perfilado de Recursos Computacionales}
 
-\section{Reproducibilidad y Entorno}
+El perfilado de recursos computacionales complementa la comparación de precisión con una caracterización del costo de entrenamiento y de la huella que cada modelo deja en el sistema. El objetivo es doble porque primero es verificar que las diferencias de desempeño no se expliquen por un acceso desigual a recursos y también aportar evidencia sobre la viabilidad práctica de cada algoritmo en un entorno industrial. Para que las mediciones si sean comparables todos los modelos se ejecutan en el mismo equipo y con el mismo conjunto de datos. La descripción del equipo utilizado se presenta en la sección~3.10, aquí se describe cómo se miden y registran los recursos.
+
+\subsection{Medición del tiempo y la memoria}
+
+El tiempo de entrenamiento se mide como tiempo de pared con un contador monotónico de alta resolución (\texttt{perf\_counter}) alrededor de la llamada de la etapa del ajuste del modelo. La medición incluye el cómputo efectivo y las esperas del proceso, pero no la carga de datos ni la evaluación sobre el conjunto de validación. La memoria se obtiene del RSS del proceso mediante \texttt{psutil}: al inicio del bloque se registra el RSS inicial y un hilo en segundo plano muestrea el RSS cada 50 milisegundos hasta que el entrenamiento termina. El pico de RSS es el valor máximo observado, y el delta de RAM es la diferencia entre ese pico y el RSS inicial acotada a cero. El pico absoluto describe la ocupación total del proceso, mientras que el delta aísla el consumo atribuible al entrenamiento y reduce el efecto del intérprete, las bibliotecas y los datos que ya estaban cargados. La tabla~\ref{tab:resource-metrics} resume las métricas registradas, su unidad, la instrumentación utilizada y el nivel en que se reportan.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Métricas de recursos registradas durante la evaluación en cada fold y en el reentrenamiento final.}
+\label{tab:resource-metrics}
+\begin{tabular}{l l p{6.5cm}}
+\toprule
+\textbf{Métrica} & \textbf{Unidad} & \textbf{Instrumentación} \\
+\midrule
+Tiempo de entrenamiento & s & \texttt{perf\_counter} alrededor de \texttt{fit} \\
+RAM pico & MB & RSS máximo, muestreo cada 50 ms  \\
+Delta de RAM & MB & pico de RSS menos RSS inicial \\
+Tamaño del modelo & MB & parámetros (PyTorch) o pickle (sklearn) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Huella del modelo}
+
+El tamaño del modelo se estima en megabytes. Para las redes neuronales se suma el almacenamiento de los parámetros, multiplicando el número de elementos de cada tensor por el tamaño de su tipo de dato, y para los estimadores de scikit-learn se utiliza el tamaño de su representación serializada con pickle. El conteo de parámetros entrenables se obtiene sumando el número de elementos de los parámetros de las redes neuronales y en los modelos clásicos no aplica por lo que se registra como cero.\\[.15cm]
+
+Ambas medidas se reportan por fold y para el modelo final. El tamaño permite comparar la huella de almacenamiento, y el conteo de parámetros permite comparar la complejidad arquitectónica de las redes. Para los modelos de árboles y de kernel el tamaño del modelo serializado es la medida relevante, porque su complejidad no se expresa como un número de parámetros continuos.
