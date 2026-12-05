@@ -1,0 +1,22 @@
+% =============================================================================
+% Tabla de trabajos de modelos asociativos y clasificador Gamma (sección 2.13)
+% =============================================================================
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Trabajos de modelos asociativos y clasificador Gamma en series de tiempo.}
+\label{tab:estado-arte-asociativo}
+\begin{tabular}{p{2.4cm} c p{2.4cm} p{3.2cm} p{2cm} p{2.4cm}}
+\toprule
+\textbf{Trabajo} & \textbf{Año} & \textbf{Dominio} & \textbf{Aporte} & \textbf{Métricas} & \textbf{Limitación} \\
+\midrule
+López-Yáñez \cite{lopezyanez2010tesis} & 2010 & Múltiples: contaminantes, software y concreto & Fundamentos y caracterización del clasificador; aplicaciones a clasificación y aproximación de funciones & RMSE & No es un regresor nativo, resultados mixtos en aproximación de funciones \\
+López-Yáñez et al. \cite{lopezyanez2011} & 2011 & Contaminantes atmosféricos (CO, O$_3$, SO$_2$, NO$_x$) & Predicción del siguiente valor de una serie univariada & RMSE & Solo predice el siguiente valor, son series univariadas \\
+López-Yáñez et al. \cite{lopezyanez2013} & 2013 & Producción petrolera y Mackey--Glass & Predicción de fragmentos completos y valores pasados; un clasificador por separación & RMSE, MSE y SMAPE & Series cortas y discontinuas, univariado y no evalúa RUL \\
+López-Yáñez et al. \cite{lopezyanez2014} & 2014 & Benchmarks Mackey--Glass y CATS, y petróleo & Versión de revista; minería de patrones para predecir valores futuros o pasados & RMSE, MSE, y SMAPE & Univariado, requiere elegir codificación y $\theta$\\
+López-Yáñez et al. \cite{lopezyanez2013dex} & 2013 & Pozos petroleros (multivariado) & Predicción multivariada del desempeño de pozos tras tratamientos & MSE & Aplicación específica, no evalúa RUL \\
+
+\bottomrule
+\end{tabular}
+\end{table}
