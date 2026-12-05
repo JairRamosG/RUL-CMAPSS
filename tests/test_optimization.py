@@ -349,7 +349,7 @@ class TestConfigsOptimizationBlock:
         with open(Path("configs") / "config_FD001.yaml", encoding="utf-8") as fh:
             opt = yaml.safe_load(fh)["optimization"]
         assert opt["method"] == "random"
-        assert opt["n_candidates"] == 20
+        assert opt["n_candidates"] == 10
         assert "n_trials" not in opt
         assert set(opt["models"]) == {
             "random_forest",

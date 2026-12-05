@@ -69,7 +69,7 @@ feature_selection:
 optimization:
   enabled: true
   method: "random"          # random | grid (grid solo si el espacio es chico)
-  n_candidates: 20          # mismo para los 7 modelos
+  n_candidates: 10          # mismo para los 7 modelos
   cv_folds: 5               # CV interno de tuning (la evaluacion final usa evaluation.cv_folds)
   objective: "rmse"
   direction: "minimize"
