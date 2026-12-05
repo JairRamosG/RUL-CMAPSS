@@ -63,32 +63,51 @@ feature_selection:
     random_state: 42
     n_jobs: -1
 
-# Configuracion de Optimizacion de Hiperparametros (Optuna - Issue #11)
+# Configuracion de Optimizacion de Hiperparametros (Random Search - Issue #45)
+# Se tunean los 7 modelos con el mismo n_candidates y cv_folds. El motor de
+# evaluacion es evaluate_model_cv (2D y 3D), el mismo que usa train_eval.py.
 optimization:
-  enabled: true                           # true: scripts/optimize.py incluye este subset
-  n_trials: 50                            # Minimo 20 por criterio de aceptacion
-  cv_folds: 5                             # CV interno de tuning (la evaluacion final usa evaluation.cv_folds)
-  objective: "rmse"                       # rmse | nasa_score
+  enabled: true
+  method: "random"          # random | grid (grid solo si el espacio es chico)
+  n_candidates: 20          # mismo para los 7 modelos
+  cv_folds: 5               # CV interno de tuning (la evaluacion final usa evaluation.cv_folds)
+  objective: "rmse"
   direction: "minimize"
-  seed: 42                                # TPESampler reproducible
+  seed: 42
   models:
     random_forest:
-      n_estimators: {type: int, low: 100, high: 800, step: 100}
-      max_depth: {type: int, low: 5, high: 30}
-      min_samples_leaf: {type: int, low: 1, high: 20}
+      n_estimators: {type: int, low: 100, high: 600, step: 50}
+      max_depth: {type: int, low: 5, high: 25}
+      min_samples_split: {type: int, low: 2, high: 20}
+      min_samples_leaf: {type: int, low: 1, high: 15}
     xgboost:
-      n_estimators: {type: int, low: 100, high: 1000, step: 100}
+      n_estimators: {type: int, low: 100, high: 800, step: 50}
       learning_rate: {type: float, low: 0.01, high: 0.3, log: true}
-      max_depth: {type: int, low: 3, high: 12}
+      max_depth: {type: int, low: 3, high: 10}
+      subsample: {type: float, low: 0.6, high: 1.0}
     lightgbm:
-      n_estimators: {type: int, low: 100, high: 1000, step: 100}
+      n_estimators: {type: int, low: 100, high: 800, step: 50}
       num_leaves: {type: int, low: 15, high: 63}
       learning_rate: {type: float, low: 0.01, high: 0.3, log: true}
       subsample: {type: float, low: 0.6, high: 1.0}
     svr:
-      C: {type: float, low: 0.1, high: 100, log: true}
-      epsilon: {type: float, low: 0.01, high: 1.0}
+      C: {type: float, low: 0.1, high: 100.0, log: true}
+      epsilon: {type: float, low: 0.01, high: 0.5}
       kernel: {type: categorical, choices: [rbf, linear]}
+    mlp:
+      hidden_units: {type: categorical, choices: [[64, 32], [128, 64], [256, 128]]}
+      dropout: {type: float, low: 0.1, high: 0.5}
+      lr: {type: float, low: 1.0e-4, high: 1.0e-2, log: true}
+    cnn1d:
+      conv_filters: {type: categorical, choices: [[16, 32, 64], [32, 64, 128]]}
+      kernel_size: {type: categorical, choices: [3, 5, 7]}
+      dropout: {type: float, low: 0.1, high: 0.5}
+      lr: {type: float, low: 1.0e-4, high: 1.0e-2, log: true}
+    lstm:
+      hidden_dim: {type: int, low: 32, high: 128, step: 32}
+      num_layers: {type: int, low: 1, high: 3}
+      dropout: {type: float, low: 0.1, high: 0.5}
+      lr: {type: float, low: 1.0e-4, high: 1.0e-2, log: true}
 
 # Modelos a evaluar
 models:
