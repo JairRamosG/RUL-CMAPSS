@@ -32,7 +32,14 @@ Para que las diferencias sean atribuibles al algoritmo y no al proceso que lo ro
     \item \textbf{Reproducibilidad y entorno:} definición de semillas, criterios de reproducción de los experimentos y descripción del software, hardware y versiones utilizadas (sección 3.10).
 \end{enumerate}
 
-\figuraPendiente{6cm}{Preprocesamiento, ingeniería de características, optimización, validación cruzada, prueba final y perfilado.}{Pipeline experimental completo del estudio.}{pipeline-experimental}
+La figura~\ref{fig:pipeline-experimental} resume el flujo completo de estas etapas.
+
+\begin{figure}[t]
+    \centering
+    \input{figuras/arquitectura/pipeline-experimental.tikz}
+    \caption{Pipeline experimental completo. Cada etapa se aplica por igual a los siete algoritmos de referencia y al Predictor Gamma; el perfilado de recursos se ejecuta durante el entrenamiento y la prueba.}
+    \label{fig:pipeline-experimental}
+\end{figure}
 
 Un aspecto que distingue este diseño de un benchmark convencional es la asimetría entre el Predictor Gamma y los demás baselines. Los algoritmos de referencia aprenden pesos o parámetros continuos, mientras que el Predictor Gamma funciona sobre patrones binarios: requiere codificar las entradas mediante la codificación Johnson-Möbius modificada y discretizar el objetivo continuo en intervalos antes de clasificar, para después decodificar la clase resultante a un valor numérico. Esa asimetría obliga a definir el preprocesamiento y la ingeniería de características de forma que sean válidos para ambas familias, de modo que la comparación no favorezca ni perjudique a ninguna por motivos ajenos al modelo. Por la misma razón, el control de la fuga de información y la validación respetuosa del orden temporal reciben un tratamiento explícito, debido a que una partición aleatoria sesgaría la evaluación en favor de cualquier modelo que memorice la trayectoria de un motor individual.\\[.15cm]
 

@@ -693,7 +693,14 @@ Un error común en la evaluación de algoritmos de aprendizaje es declarar que u
 
 El procedimiento se compone de dos etapas: una prueba ómnibus que establece si existe al menos una diferencia global entre los algoritmos y, de ser así, una prueba post-hoc que identifica qué pares difieren. Para la prueba ómnibus se dispone de dos alternativas. La opción esperada es la prueba de Friedman, que es no paramétrica y que no asume normalidad en los residuales, la cual resulta adecuada para medidas como el RMSE o el MAE. La alternativa es el ANOVA de medidas repetidas, del tipo paramétrico, que se utiliza cuando los residuales satisfacen el supuesto de normalidad. La decisión entre ambas se toma verificando la normalidad de los residuales mediante la prueba de Shapiro-Wilk: si el supuesto se cumple se emplea el ANOVA con la corrección post-hoc de Bonferroni y, en caso contrario, se emplea Friedman con la prueba post-hoc de Nemenyi. 
 
-\figuraPendiente{7cm}{Residuales, Shapiro-Wilk, RM-ANOVA con Bonferroni, o Friedman con Nemenyi.}{Ruta de selección de la prueba estadística para comparar múltiples modelos.}{seleccion-test-estadistico}
+La figura~\ref{fig:seleccion-test-estadistico} resume la ruta de decisión.
+
+\begin{figure}[H]
+    \centering
+    \input{figuras/arquitectura/seleccion-test-estadistico.tikz}
+    \caption{Ruta de selección de la prueba estadística para comparar múltiples modelos. La normalidad de los residuales se verifica con Shapiro-Wilk; si se cumple, se aplica RM-ANOVA con Bonferroni, y si no, Friedman con Nemenyi.}
+    \label{fig:seleccion-test-estadistico}
+\end{figure}
 
 \subsection{Prueba de Friedman}
 
