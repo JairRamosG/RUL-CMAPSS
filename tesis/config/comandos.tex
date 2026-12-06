@@ -19,6 +19,24 @@
     \end{figure}%
 }
 
+% --- Figura temporal: cuadro blanco para reservar espacio ---
+% Uso: \figuraPendiente{alto}{descripción}{caption}{label}
+% Reemplazar por \figura{0.9\textwidth}{archivo}{caption}{label} cuando esté lista.
+\newcommand{\figuraPendiente}[4]{%
+    \begin{figure}[H]%
+        \centering%
+        \fbox{%
+            \begin{minipage}[c][#1][c]{0.88\textwidth}%
+                \centering
+                \textbf{[Figura pendiente]}\\[0.5em]
+                #2
+            \end{minipage}%
+        }%
+        \caption{#3}%
+        \label{fig:#4}%
+    \end{figure}%
+}
+
 % --- Comando para incluir una tabla desde archivo .tex ---
 % Uso: \incluirtabla{archivo}
 \newcommand{\incluirtabla}[1]{%

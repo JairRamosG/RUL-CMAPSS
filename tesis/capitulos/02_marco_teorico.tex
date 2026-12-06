@@ -94,10 +94,14 @@ restante de forma continua.\\[.15cm]
 %     \label{fig:predictivo}
 % \end{figure}
 
-El ``Mantenimiento inteligente'' apareció con la irrupción del Internet de las Cosas Industrial (IIoT), la computación en la nube, el big data y la inteligencia 
-artificial, por lo que el mantenimiento predictivo se ha transformado a mantenimiento inteligente, cuyos sistemas tienen las siguientes características: 
-Sensores de bajo costo, gemelos digitales y comparación de múltiples algoritmos en un mismo flujo de datos, para poder hacer una selección de el más preciso en 
-cada contexto.
+La figura~\ref{fig:evolucion-mantenimiento} sintetiza la transición entre estos tres enfoques sobre una curva genérica de salud frente al tiempo.
+
+\begin{figure}[H]
+    \centering
+    \input{figuras/arquitectura/evolucion-mantenimiento.tikz}
+    \caption{Evolución de las estrategias de mantenimiento correctivo, preventivo y predictivo.}
+    \label{fig:evolucion-mantenimiento}
+\end{figure}
 
 % -----------------------------------------------------------------------------
 % 2.3
@@ -208,17 +212,20 @@ La elección entre ambas depende del comportamiento de la serie. En series no es
 \textbf{Ventana expansiva}\\[.15cm]
 El conjunto de entrenamiento crece con el tiempo y en cada iteración se incorporan nuevas observaciones sin descartar las anteriores. Su ventaja es que aprovecha toda la información histórica disponible pero su desventaja es que incluye datos potencialmente obsoletos cuando la tendencia de la serie cambia.\\[.15cm]
 
-% TODO (autor): insertar diagrama de ventana expansiva (el bloque de entrenamiento crece y el de prueba avanza).
-
 \textbf{Ventana deslizante}\\[.15cm]
 El conjunto de entrenamiento conserva un tamaño fijo en cada iteración y se desplaza a lo largo de la serie, de modo que las observaciones más antiguas se descartan a medida que se incorporan las nuevas. Esto evita arrastrar valores que aportan poca información al momento del entrenamiento y resulta más adecuado cuando la serie presenta cambios notorios en su comportamiento.\\[.15cm]
-
-% TODO (autor): insertar diagrama de ventana deslizante (ventana de tamaño fijo que avanza).
 
 \textbf{Validación cruzada por bloques}\\[.15cm]
 La serie se divide en $k$ bloques contiguos de igual longitud y, en cada iteración, uno de ellos se reserva como prueba mientras los restantes forman el entrenamiento, sin barajar los registros en ningún momento. De este modo la validación conserva la estructura temporal dentro de cada bloque y permite obtener $k$ estimaciones en lugar de una sola; cuando se aplica sobre series con dependencia entre bloques vecinos, conviene además separar el entrenamiento de la prueba con un \textit{gap}.\\[.15cm]
 
-% TODO (autor): insertar diagrama de validación cruzada por bloques ($k$ bloques contiguos, uno como prueba por iteración).
+La figura~\ref{fig:validacion-temporal} resume los tres esquemas y muestra cómo se reparte el historial entre entrenamiento y prueba en cada uno.
+
+\begin{figure}[H]
+    \centering
+    \input{figuras/arquitectura/validacion-temporal.tikz}
+    \caption{Esquemas de validación temporal: ventana expansiva (a), ventana deslizante (b) y validación cruzada por bloques (c). El bloque gris representa el entrenamiento y el bloque blanco, la prueba.}
+    \label{fig:validacion-temporal}
+\end{figure}
 
 % -----------------------------------------------------------------------------
 % 2.6
@@ -559,6 +566,8 @@ Las decisiones de diseño son tres. Primero, el número de intervalos: intervalo
 
 La idea de resolver una predicción continua mediante clasificación ya ha sido explorada anteriormente por los trabajos del grupo Alfa-Beta. En \cite{lopezyanez2011} se predice el siguiente valor de una serie de tiempo codificando el valor como clase. En \cite{lopezyanez2013,lopezyanez2014} el modelo se generaliza para poder hacer una predicción pero de fragmentos completos y valores hacia el pasado a manera de reconstrucción de una serie de tiempo, y en \cite{lopezyanez2013dex} se extiende a entradas y salidas multivariadas. Esos trabajos reportan un desempeño competitivo en series de tiempo de contaminantes atmosféricos, producción petrolera y en el benchmark Mackey-Glass. La aportación de esta tesis no es el algoritmo ni una variente, sino su adaptación y evaluación rigurosa en el área de mantenimiento predictivo para la tarea de estimación del RUL sobre el C-MAPSS dataset, considerando precisión en las medidas de desempeño, tiempo de cómputo y consumo de memoria.\\[.15cm]
 
+\figuraPendiente{6cm}{Codificación Johnson-Möbius, clasificación del intervalo y decodificación al valor continuo de RUL.}{Flujo del Predictor Gamma para la estimación del RUL.}{predictor-gamma-flujo}
+
 \subsection{Propiedades y limitaciones}
 
 Entre las ventajas del Predictor Gamma destacan su bajo costo computacional, la ausencia de un entrenamiento por gradiente, que se trata de un algoritmo con carácter determinista y que cuenta con la interpretabilidad de un modelo que decide por recuperación de patrones que se consideran similares.\\[.15cm]
@@ -618,7 +627,9 @@ Es importante tomar en cuenta que en el C-MAPSS dataset la falla no se represent
 
 Los cuatro subconjuntos emplean solo dos de esos módulos como origen de la falla. El compresor de alta presión (HPC) es la etapa que eleva la presión del aire antes de la cámara de combustión y su degradación reduce la eficiencia de compresión y el margen operativo del motor, por lo que se manifiesta en un aumento de la temperatura de gases de escape (EGT). El ventilador (fan) es el rotor frontal que genera la mayor parte del empuje por derivación (bypass) y su degradación tiene un efecto de disminución del flujo másico y la eficiencia propulsiva, lo que se traduce en una pérdida de empuje.\\[.15cm]
 
-Con base en lo anterior, FD001 y FD002 consideran un solo modo de falla (HPC), mientras que FD003 y FD004 consideran dos modos simultáneos (HPC y ventilador). La diferencia entre FD001/FD003 y FD002/FD004 no está en las fallas, sino en las condiciones operativas, porque los primeros se simulan a nivel del mar con una sola condición y los segundos con seis combinaciones de altitud, número de Mach y ángulo del acelerador (throttle resolver angle, TRA), lo que introduce una variabilidad adicional en las lecturas de los sensores.
+Con base en lo anterior, FD001 y FD002 consideran un solo modo de falla (HPC), mientras que FD003 y FD004 consideran dos modos simultáneos (HPC y ventilador). La diferencia entre FD001/FD003 y FD002/FD004 no está en las fallas, sino en las condiciones operativas, porque los primeros se simulan a nivel del mar con una sola condición y los segundos con seis combinaciones de altitud, número de Mach y ángulo del acelerador (throttle resolver angle, TRA), lo que introduce una variabilidad adicional en las lecturas de los sensores. La figura~\ref{fig:cmapss-degradacion} ilustra ese comportamiento en el subconjunto FD001.
+
+\figura{\textwidth}{degradation_trajectories.png}{Trayectorias de degradación de cuatro sensores representativos (11, 4, 2 y 21) en tres motores del subconjunto FD001 de C-MAPSS.}{cmapss-degradacion}
 
 % -----------------------------------------------------------------------------
 % 2.11
@@ -681,6 +692,8 @@ donde $d_i$ es el error de predicción, definido como el RUL predicho menos el R
 Un error común en la evaluación de algoritmos de aprendizaje es declarar que un algoritmo es mejor que otros basándose únicamente en la diferencia de una medida de desempeño promedio. Porque para poder determinar si las diferencias observadas son estadísticamente significativas, es decir, que dichas diferencias no se debieron únicamente al azar, se emplean diferentes pruebas estadísticas. Dado que en este trabajo se hace una comparación de múltiples algoritmos sobre varios conjuntos de datos, es necesario hacer una implementación por etapas.
 
 El procedimiento se compone de dos etapas: una prueba ómnibus que establece si existe al menos una diferencia global entre los algoritmos y, de ser así, una prueba post-hoc que identifica qué pares difieren. Para la prueba ómnibus se dispone de dos alternativas. La opción esperada es la prueba de Friedman, que es no paramétrica y que no asume normalidad en los residuales, la cual resulta adecuada para medidas como el RMSE o el MAE. La alternativa es el ANOVA de medidas repetidas, del tipo paramétrico, que se utiliza cuando los residuales satisfacen el supuesto de normalidad. La decisión entre ambas se toma verificando la normalidad de los residuales mediante la prueba de Shapiro-Wilk: si el supuesto se cumple se emplea el ANOVA con la corrección post-hoc de Bonferroni y, en caso contrario, se emplea Friedman con la prueba post-hoc de Nemenyi. 
+
+\figuraPendiente{7cm}{Residuales, Shapiro-Wilk, RM-ANOVA con Bonferroni, o Friedman con Nemenyi.}{Ruta de selección de la prueba estadística para comparar múltiples modelos.}{seleccion-test-estadistico}
 
 \subsection{Prueba de Friedman}
 
