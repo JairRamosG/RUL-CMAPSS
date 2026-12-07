@@ -113,11 +113,9 @@ Sobre esta base se aplican tres operaciones: la eliminación de sensores invaria
     \item Para cada régimen se calculan la media y la desviación estándar de cada sensor, y cada lectura se normaliza restando su media y dividiendo entre la desviación estándar del régimen al que pertenece.
 \end{enumerate}
 
-El resultado es una normalización por puntuación z condicionada al régimen, en la que únicamente permanece la desviación asociada al deterioro del motor. Las variables de ajuste se descartan después de este paso, ya que la información que contenían queda incorporada en la asignación de régimen. Todo el procedimiento se ajusta exclusivamente con el conjunto de entrenamiento y se aplica sin reajustar  al conjunto de prueba.\\[.15cm]
+El resultado es una normalización por puntuación z condicionada al régimen, en la que únicamente permanece la desviación asociada al deterioro del motor. Las variables de ajuste se descartan después de este paso, ya que la información que contenían queda incorporada en la asignación de régimen. Todo el procedimiento se ajusta exclusivamente con el conjunto de entrenamiento y se aplica sin reajustar al conjunto de prueba.\\[.15cm]
 
 \textbf{Escalado de características.} Antes de alimentar a los modelos, las características se escalan al intervalo unitario mediante un escalador $MinMaxScaler$ ajustado únicamente sobre la partición de entrenamiento y aplicado después a la validación y a la prueba. En la validación cruzada el escalador se ajusta de forma independiente en cada fold, y para el modelo final se ajusta una sola vez sobre la totalidad del entrenamiento. Esta práctica es la que evita que la prueba contamine el entrenamiento, y este procedimiento se desarrolla con detalle en la sección 3.4.
-
-\figuraPendiente{6cm}{Filtrado de sensores invariantes, K-Means de seis regímenes, z-score por régimen y escalado MinMax.}{Ruta de preprocesamiento y normalización por régimen operativo.}{preprocesamiento-orn}
 
 \section{Definición del Objetivo RUL}
 
@@ -157,8 +155,6 @@ La fuga de datos ocurre cuando un modelo es entrenado sobre información que no 
 
 Además de prevenir la fuga de datos, el protocolo propuesto impone un diseño pareado en el que el escalador, el selector y las características finales se comparten entre todos los modelos, de modo que cualquier diferencia de desempeño sea atribuible únicamente a la naturaleza del algoritmo y no a variaciones en la preparación de los datos. Los artefactos ajustados como el escalador y el selector se conservan únicamente con fines de trazabilidad, y la evaluación sobre el conjunto de prueba se realiza siempre con el pipeline global ajustado sobre el cien por ciento del entrenamiento.
 
-\figuraPendiente{6cm}{GroupKFold por motor, ajuste solo en entrenamiento, selección por fold, etiqueta solo en entrenamiento y ventanas causales.}{Protocolo anti-leakage en cinco frentes.}{anti-leakage}
-
 \section{Ingeniería de Características}
 
 La ingeniería de características es el proceso de utilizar filas de datos para crear nuevas variables y características para obtener un dataset final con el que se va a entrenar un modelo \cite{lazzeri2020}. Esto es necesario por dos motivos: el primero es que modelos de características planas como basados en árboles, SVR y MLP no procesan las secuencias temporales por sí mismos, de modo similar a una regresión lineal que trabaja sobre datos tabulares puntuales, y las arquitecturas profundas como CNN 1D y LSTM requieren tensores con estructura tridimensional. Incorporar estas características mediante la fábrica de características desarrollada ayuda a construir esa estructura temporal porque mediante tendencias y medias móviles calculadas, aparece un sentido evolutivo que facilita a los algoritmos comprender la dinámica temporal en los patrones que está observando. El procedimiento se ejecuta por motor, de modo que cada valor nuevo depende únicamente de ciclos anteriores de esa misma unidad, y consta de tres partes: sus estadísticas móviles, tendencias y ventanas deslizantes, seguidas de una selección híbrida que ayuda a reducir su dimensionalidad.\\[.15cm]
@@ -171,7 +167,32 @@ La ingeniería de características es el proceso de utilizar filas de datos para
 
 \textbf{Selección híbrida de características.} Las tres operaciones anteriores elevan de la fábrica de características elevan la dimensionalidad: en los subconjuntos de una sola condición de vuelo (FD001 y FD003), las diecisiete variables de entrada (catorce sensores y tres variables de ajuste) se expanden a ciento dos columnas, mientras que en FD002 y FD004, donde la normalización por régimen descarta las variables de ajuste, la expansión parte de catorce sensores. Para reducir esa dimensionalidad se aplica una selección en dos etapas: primero se aplica un filtro univariado de información mutua que conserva el sesenta por ciento superior, y en seguido lugar un selector embebido basado en Random Forest que retiene las veinticinco características de mayor importancia. La selección se ajusta de forma independiente dentro de cada fold, tal como se describió en la sección 3.4.
 
-\figuraPendiente{5.5cm}{Estadísticas móviles, tendencias, ventanas de treinta ciclos, información mutua al 60\% y Random Forest top-25.}{Fábrica de características y selección híbrida.}{fabrica-caracteristicas-seleccion}
+La tabla~\ref{tab:fabrica-caracteristicas} resume las variables que genera la fábrica de características, su tipo y el aporte de cada una al conjunto de datos.
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Variables generadas por la fábrica de características y su aporte al conjunto de datos.}
+\label{tab:fabrica-caracteristicas}
+\begin{tabular}{p{4.3cm} p{2.9cm} p{7.8cm}}
+\toprule
+\textbf{Variable generada} & \textbf{Tipo} & \textbf{Aporte al conjunto de datos} \\
+\midrule
+Original (\texttt{sensor\_j}) & Original & Conserva el nivel y la identidad de cada señal base. \\
+Media móvil (\texttt{\_mean}) & Estadística móvil & Resume el nivel local y suaviza el ruido de alta frecuencia. \\
+Desviación móvil (\texttt{\_std}) & Estadística móvil & Cuantifica la dispersión y la variabilidad local de la señal. \\
+Mínimo móvil (\texttt{\_min}) & Estadística móvil & Detecta caídas y el límite inferior del comportamiento reciente. \\
+Máximo móvil (\texttt{\_max}) & Estadística móvil & Detecta picos y el límite superior del comportamiento reciente. \\
+Diferencia (\texttt{\_delta1}) & Tendencia & Mide la velocidad de cambio; aporta la tendencia de degradación. \\
+Ventana temporal & Representación & Organiza 30 ciclos consecutivos para capturar tendencias y contexto temporal. \\
+Padding de borde (\texttt{edge}) & Tratamiento & Completa motores con menos de 30 ciclos repitiendo el primer ciclo, sin inventar degradación. \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.2cm}
+{\footnotesize Las estadísticas móviles y la ventana temporal usan $W=30$.}
+\end{table}
 
 \section{Modelos y Configuración}
 
@@ -180,6 +201,13 @@ Esta sección describe los modelos que se comparan en el experimento y su config
 \subsection{Algoritmos de Referencia}
 
 Los siete algoritmos de referencia se dividen en dos grupos. El primero de ellos es el de aprendizaje automático clásico, que está formado por tres ensambles de árboles, estos son  Random Forest que representa el bagging, y XGBoost y LightGBM que representan el boosting, y por el Support Vector Regression, que representa los métodos de kernel. El segundo grupo, de aprendizaje profundo, lo integran el perceptrón multicapa MLP, la red convolucional unidimensional CNN 1D y la LSTM. Los modelos clásicos operan sobre el vector de características planas, al igual que el MLP, mientras que la CNN 1D y la LSTM consumen los tensores tridimensionales construidos en la sección 3.5.\\[.15cm]
+
+\begin{figure}[H]
+    \centering
+    \input{figuras/arquitectura/alimentacion-2d-3d.tikz}
+    \caption{Representación de la entrada según el tipo de modelo. (a) Los modelos clásicos, el MLP y el Predictor Gamma reciben la ventana aplanada de dimensión $W\cdot F = 750$ por muestra, es decir, una matriz $(N, W\cdot F)$. (b) La CNN 1D y la LSTM reciben el tensor $(N, W, F) = (N, 30, 25)$, donde $W$ es la dimensión temporal y $F$ el número de variables seleccionadas.}
+    \label{fig:alimentacion-2d-3d}
+\end{figure}
 
 Cada modelo se instancia a partir de los parámetros base definidos en el archivo de configuración del experimento. La tabla~\ref{tab:baselines} resume esa configuración inicial, que es el punto de partida común para todos los subconjuntos. Estos valores constituyen los parámetros de referencia, y la búsqueda de valores óptimos se describe en la sección 3.7.
 
@@ -309,7 +337,14 @@ LSTM & --- & --- \\
 
 El protocolo de evaluación está planteado en dos niveles que son complementarios entre sí. El primero es una validación cruzada agrupada por motor sobre el conjunto de entrenamiento, este es el que produce estimaciones pareadas por fold y alimenta el análisis estadístico. El segundo es una evaluación final sobre el conjunto completo de prueba oficial de C-MAPSS que sirve para medir la capacidad de generalización sobre motores que el modelo nunca vio. La validación cruzada de evaluación no participa en la selección de hiperparámetros porque estos se fijaron antes, con la búsqueda de la sección~3.7, que utiliza su propia validación interna de cinco folds en un random search. De este modo, el conjunto de prueba queda reservado exclusivamente para la estimación final del desempeño de cada uno de los modelos implementados.
 
-\figuraPendiente{5.5cm}{Random Search con cinco folds internos, validación cruzada de diez folds y prueba final independiente.}{Anidamiento de la optimización de hiperparámetros y la evaluación.}{anidamiento-tuning-evaluacion}
+La figura~\ref{fig:optimizacion-evaluacion} resume el flujo de optimización y los dos niveles de evaluación.
+
+\begin{figure}[t]
+    \centering
+    \input{figuras/arquitectura/optimizacion-evaluacion.tikz}
+    \caption{Optimización de hiperparámetros y protocolo de evaluación. (a) Random Search con 10 candidatos por algoritmo y una validación interna de 5 folds agrupados por motor; el RMSE medio de los 5 folds es el objetivo y el mejor candidato fija $\theta^*$. (b) Con $\theta^*$ fijo, una validación cruzada de 10 folds produce 10 valores pareados por métrica (RMSE, MAE, sMAPE y NASA) que alimentan el contraste estadístico. El conjunto de prueba es independiente: se reentrena con el 100\,\% del entrenamiento y se evalúa una sola vez.}
+    \label{fig:optimizacion-evaluacion}
+\end{figure}
 
 \subsection{Validación cruzada agrupada por motor}
 
@@ -325,7 +360,9 @@ Una vez fijados los hiperparámetros mediante random search, cada modelo se reen
 
 Las etiquetas de prueba se procesan con el mismo objetivo RUL piecewise acotado a 125 ciclos que se definió en la sección~3.3, de modo que la comparación entre validación y prueba sea consistente. El conjunto de prueba no se utiliza para seleccionar hiperparámetros, características ni umbrales, ni tampoco se usa para elegir el mejor modelo, pero su función es proporcionar una estimación de generalización sobre motores no vistos y servir de contraste independiente de la validación cruzada.
 
-\figuraPendiente{5cm}{Distribución del RUL oficial del conjunto de prueba y recorte superior a 125 ciclos.}{Distribución del RUL en el conjunto de prueba.}{test-rul-distribucion}
+La figura~\ref{fig:test-rul-distribucion} muestra la distribución del RUL oficial del conjunto de prueba y la cota de etiquetado de 125 ciclos.\\[.15cm]
+
+\figura{0.75\textwidth}{test_rul_distribution.png}{Distribución del RUL oficial del conjunto de prueba de FD001 y cota de etiquetado de 125 ciclos.}{test-rul-distribucion}
 
 \subsection{Medidas de desempeño}
 
@@ -342,11 +379,9 @@ e_{ij} = y_{ij} - \bar{y}_{i\cdot} - \bar{y}_{\cdot j} + \bar{y}_{\cdot\cdot},
 \end{equation}
 donde \(y_{ij}\) es el valor de la medida para el modelo \(j\) en el fold \(i\), \(\bar{y}_{i\cdot}\) es la media del fold, \(\bar{y}_{\cdot j}\) es la media del modelo y \(\bar{y}_{\cdot\cdot}\) es la media global.\\[.15cm]
 
-El fundamento de las pruebas se presentó en la sección~2.12, donde se explicó que la normalidad de los residuales se verifica con la prueba de Shapiro-Wilk. Si el supuesto de normalidad se cumple entonces se aplica un ANOVA de medidas repetidas (RM-ANOVA), y cuando la esfericidad no se satisface se utiliza la corrección de Greenhouse-Geisser. Si el ANOVA resulta significativo entonces se realizan comparaciones post-hoc por pares con la corrección de Bonferroni. Si el supuesto de normalidad no se cumple, se aplica la prueba no paramétrica de Friedman y cuando esta resulta significativa, el test post-hoc de Nemenyi. En ambos casos se utiliza un nivel de significancia \(\alpha = 0.05\) y se reportan los valores \(p\) corregidos, el estadístico del contraste ómnibus, el rango promedio de cada modelo y la matriz de comparaciones post-hoc.\\[.15cm]
+El fundamento de las pruebas se presentó en la sección~2.12, donde se explicó que la normalidad de los residuales se verifica con la prueba de Shapiro-Wilk; el flujo completo se resume en la figura~\ref{fig:seleccion-test-estadistico}. Si el supuesto de normalidad se cumple entonces se aplica un ANOVA de medidas repetidas (RM-ANOVA), y cuando la esfericidad no se satisface se utiliza la corrección de Greenhouse-Geisser. Si el ANOVA resulta significativo entonces se realizan comparaciones post-hoc por pares con la corrección de Bonferroni. Si el supuesto de normalidad no se cumple, se aplica la prueba no paramétrica de Friedman y cuando esta resulta significativa, el test post-hoc de Nemenyi. En ambos casos se utiliza un nivel de significancia \(\alpha = 0.05\) y se reportan los valores \(p\) corregidos, el estadístico del contraste ómnibus, el rango promedio de cada modelo y la matriz de comparaciones post-hoc.\\[.15cm]
 
 El procedimiento se aplica por separado a cada medida de desempeño y a cada subconjunto de C-MAPSS porque la dificultad del problema y la escala de las métricas cambian entre FD001 y FD004. También se aplica a las métricas de recursos de tiempo de entrenamiento y pico de RAM, de modo que el análisis no se limita únicamente a la precisión. La interpretación de todos los resultados se concentra en el Predictor Gamma porque el contraste ómnibus indica si existen diferencias globales entre los modelos evaluados y el análisis post-hoc identifica si el Predictor Gamma difiere de cada baseline y en qué dirección. La validación cruzada proporciona la evidencia para esta inferencia en cada uno de los folds, y el conjunto de prueba aporta la estimación final de generalización y se reporta de forma descriptiva sin utilizarlo para repetir el contraste.
-
-\figuraPendiente{6cm}{Matriz de folds y modelos, residuales, Shapiro-Wilk y rama paramétrica o no paramétrica.}{Flujo compacto del análisis estadístico.}{flujo-test-compacto}
 
 \section{Perfilado de Recursos Computacionales}
 
@@ -372,8 +407,6 @@ Tamaño del modelo & MB & parámetros (PyTorch) o pickle (sklearn) \\
 \bottomrule
 \end{tabular}
 \end{table}
-
-\figuraPendiente{5cm}{Tiempo de pared alrededor de \texttt{fit}, muestreo de RSS cada 50 ms, pico y delta de memoria.}{Línea de tiempo del perfilado de recursos computacionales.}{perfilado-recursos}
 
 \subsection{Huella del modelo}
 
